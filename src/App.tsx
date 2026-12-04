@@ -1979,30 +1979,6 @@ export default function App() {
     );
   };
 
-  const duplicateSelected = () => {
-    if (selectedFurniture) {
-      pushHistory();
-      const copy: FurnitureItem = {
-        ...selectedFurniture,
-        id: uid('f'),
-        x: selectedFurniture.x + 28,
-        y: selectedFurniture.y + 28,
-      };
-      setFurniture((prev) => [...prev, copy]);
-      setSelectedId(copy.id);
-    } else if (selectedText) {
-      pushHistory();
-      const copy: TextAnnotation = {
-        ...selectedText,
-        id: uid('txt'),
-        x: selectedText.x + 24,
-        y: selectedText.y + 24,
-      };
-      setTextAnnotations((prev) => [...prev, copy]);
-      setSelectedId(copy.id);
-    }
-  };
-
   const deleteSelected = () => {
     if (!selectedId) return;
     pushHistory();
@@ -2750,29 +2726,17 @@ export default function App() {
           )}
         </div>
 
-        {/* GROUP 4 (Right): Edit | Export | Utilities */}
+        {/* GROUP 4 (Right): Undo | Export | Utilities */}
         <div className="flex items-center gap-1.5 shrink-0">
-          {/* Edit Actions */}
-          <div className="flex items-center gap-1">
-            {clipboard && (
-              <button
-                onClick={handlePasteClipboard}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EFE5D7] border border-[#C9B396] text-[#5B4126] text-[11px] sm:text-xs font-bold hover:bg-[#E7DAC6] cursor-pointer"
-                title="貼上剛剛複製的物件 (Ctrl+V)"
-              >
-                <Clipboard className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">貼上</span>
-              </button>
-            )}
-            <button
-              onClick={handleUndo}
-              disabled={history.length === 0}
-              className="flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#DDD5C7] text-[#473E35] hover:bg-[#F3EDE3] disabled:opacity-40 cursor-pointer"
-              title="復原上一步 (Ctrl+Z)"
-            >
-              <Undo2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          {/* Undo */}
+          <button
+            onClick={handleUndo}
+            disabled={history.length === 0}
+            className="flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#DDD5C7] text-[#473E35] hover:bg-[#F3EDE3] disabled:opacity-40 cursor-pointer"
+            title="復原上一步 (Ctrl+Z)"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+          </button>
 
           <div className="hidden sm:block h-5 w-px bg-[#DFD6C7]" />
 
@@ -3658,12 +3622,23 @@ export default function App() {
                 </div>
 
                 <button
-                  onClick={duplicateSelected}
-                  className="p-1.5 rounded-lg bg-[#F3EDE3] hover:bg-[#E7DAC6] cursor-pointer"
-                  title="複製文字"
+                  onClick={handleCopySelected}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F3EDE3] hover:bg-[#E7DAC6] text-[11px] font-semibold cursor-pointer"
+                  title="複製文字 (Ctrl+C)"
                 >
                   <Copy className="w-3.5 h-3.5" />
+                  複製
                 </button>
+                {clipboard && (
+                  <button
+                    onClick={handlePasteClipboard}
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#EFE5D7] hover:bg-[#E7DAC6] text-[11px] font-bold text-[#5B4126] cursor-pointer"
+                    title="貼上物件 (Ctrl+V)"
+                  >
+                    <Clipboard className="w-3.5 h-3.5" />
+                    貼上
+                  </button>
+                )}
                 <button
                   onClick={deleteSelected}
                   className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
@@ -3722,8 +3697,27 @@ export default function App() {
                 ))}
               </div>
               <button
+                onClick={handleCopySelected}
+                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F3EDE3] hover:bg-[#E7DAC6] text-[11px] font-semibold cursor-pointer"
+                title="複製櫃體 (Ctrl+C)"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                複製
+              </button>
+              {clipboard && (
+                <button
+                  onClick={handlePasteClipboard}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#EFE5D7] hover:bg-[#E7DAC6] text-[11px] font-bold text-[#5B4126] cursor-pointer"
+                  title="貼上物件 (Ctrl+V)"
+                >
+                  <Clipboard className="w-3.5 h-3.5" />
+                  貼上
+                </button>
+              )}
+              <button
                 onClick={deleteSelected}
                 className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
+                title="刪除"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
