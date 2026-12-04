@@ -317,6 +317,24 @@ function drawEditableDimLine(
   ctx.textBaseline = 'middle';
   ctx.fillText(label, 0, 0.5);
   ctx.restore();
+
+  // Draggable Endpoint Grips when selected (change anchor points & live-sync length!)
+  if (isSelected) {
+    ctx.save();
+    [
+      { x: dim.x1, y: dim.y1 },
+      { x: dim.x2, y: dim.y2 },
+    ].forEach((pt) => {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#1E82A0';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
 }
 
 function drawWatercolorTree(

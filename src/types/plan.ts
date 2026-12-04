@@ -207,6 +207,8 @@ export interface FurnitureItem {
   zLayer: ZLayer;
   /** 餐桌專用：手動椅數（未設定則依尺寸自動計算，且自動受限於不重疊上限） */
   chairCount?: number;
+  /** 餐桌專用：搭配單椅的坐墊材質（布面 / 真皮 / 實木） */
+  chairMaterial?: 'fabric' | 'leather' | 'wood';
   /** 通用合理材質（依各類家具物理特性動態開放對應材質） */
   tableMaterial?: TableMaterial;
   /** 廚具流理台／中島專用：洗碗槽位置 */

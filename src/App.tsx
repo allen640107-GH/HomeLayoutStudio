@@ -1,5 +1,6 @@
 import {
   ChevronDown,
+  Clipboard,
   ClipboardList,
   Copy,
   Download,
@@ -218,6 +219,13 @@ export default function App() {
   const [hoverWorldPt, setHoverWorldPt] = useState<Point | null>(null);
   const [history, setHistory] = useState<HistoryState[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [clipboard, setClipboard] = useState<
+    | { kind: 'furniture'; data: FurnitureItem }
+    | { kind: 'curved'; data: CurvedCabinetItem }
+    | { kind: 'text'; data: TextAnnotation }
+    | null
+  >(null);
+  const pasteCountRef = useRef<number>(0);
 
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [mobileDrawer, setMobileDrawer] = useState<
@@ -245,7 +253,7 @@ export default function App() {
   const projectFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const dragRef = useRef<{
-    kind: 'pan' | 'furniture' | 'text';
+    kind: 'pan' | 'furniture' | 'text' | 'dim_end1' | 'dim_end2';
     itemId?: string;
     startScreenX: number;
     startScreenY: number;
@@ -887,7 +895,75 @@ export default function App() {
     return () => window.removeEventListener('resize', onResize);
   }, [renderCanvas]);
 
-  // Keyboard shortcuts
+  const handleCopySelected = useCallback(() => {
+    if (!selectedId) return;
+    const f = furniture.find((x) => x.id === selectedId);
+    if (f) {
+      setClipboard({ kind: 'furniture', data: { ...f } });
+      pasteCountRef.current = 0;
+      showToast(`已複製「${f.label} (${Math.round(f.width)}×${Math.round(f.depth)} cm)」，按 Ctrl+V 或點貼上可重複放置`);
+      return;
+    }
+    const c = curvedCabinets.find((x) => x.id === selectedId);
+    if (c) {
+      setClipboard({
+        kind: 'curved',
+        data: { ...c, points: c.points.map((p) => ({ ...p })) },
+      });
+      pasteCountRef.current = 0;
+      showToast(`已複製「${c.label}」，按 Ctrl+V 或點貼上即可放置`);
+      return;
+    }
+    const t = textAnnotations.find((x) => x.id === selectedId);
+    if (t) {
+      setClipboard({ kind: 'text', data: { ...t } });
+      pasteCountRef.current = 0;
+      showToast('已複製文字標註，按 Ctrl+V 或點貼上即可放置');
+    }
+  }, [selectedId, furniture, curvedCabinets, textAnnotations, showToast]);
+
+  const handlePasteClipboard = useCallback(() => {
+    if (!clipboard) return;
+    pushHistory();
+    pasteCountRef.current += 1;
+    const offset = 24 * ((pasteCountRef.current % 5) || 1);
+
+    if (clipboard.kind === 'furniture') {
+      const copy: FurnitureItem = {
+        ...clipboard.data,
+        id: uid('f'),
+        x: Math.round(clipboard.data.x + offset),
+        y: Math.round(clipboard.data.y + offset),
+      };
+      setFurniture((prev) => [...prev, copy]);
+      setSelectedId(copy.id);
+      showToast(`已貼上「${copy.label}」`);
+    } else if (clipboard.kind === 'curved') {
+      const copy: CurvedCabinetItem = {
+        ...clipboard.data,
+        id: uid('cab'),
+        points: clipboard.data.points.map((p) => ({
+          x: Math.round(p.x + offset),
+          y: Math.round(p.y + offset),
+        })),
+      };
+      setCurvedCabinets((prev) => [...prev, copy]);
+      setSelectedId(copy.id);
+      showToast(`已貼上「${copy.label}」`);
+    } else if (clipboard.kind === 'text') {
+      const copy: TextAnnotation = {
+        ...clipboard.data,
+        id: uid('txt'),
+        x: Math.round(clipboard.data.x + offset),
+        y: Math.round(clipboard.data.y + offset),
+      };
+      setTextAnnotations((prev) => [...prev, copy]);
+      setSelectedId(copy.id);
+      showToast('已貼上文字標註');
+    }
+  }, [clipboard, pushHistory, showToast]);
+
+  // Keyboard shortcuts (Delete, Undo, Copy, Paste, Escape)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -907,6 +983,16 @@ export default function App() {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         handleUndo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+        if (selectedId) {
+          e.preventDefault();
+          handleCopySelected();
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+        if (clipboard) {
+          e.preventDefault();
+          handlePasteClipboard();
+        }
       } else if (e.key === 'Escape') {
         setDraftPolyline([]);
         setMeasurePts([]);
@@ -917,7 +1003,14 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedId, pushHistory, handleUndo]);
+  }, [
+    selectedId,
+    clipboard,
+    pushHistory,
+    handleUndo,
+    handleCopySelected,
+    handlePasteClipboard,
+  ]);
 
   const hitTestWorld = (
     pt: Point
@@ -1437,7 +1530,44 @@ export default function App() {
       return;
     }
 
-    // 8. Select & Move
+    // 8. Check Selected Dimension Endpoint Grip Drag FIRST!
+    if (showDims && selectedId) {
+      const selDim = dimLines.find((d) => d.id === selectedId);
+      if (selDim) {
+        if (Math.hypot(rawPt.x - selDim.x1, rawPt.y - selDim.y1) <= 14) {
+          dragRef.current = {
+            kind: 'dim_end1',
+            itemId: selDim.id,
+            startScreenX: e.clientX,
+            startScreenY: e.clientY,
+            origPanX: pan.x,
+            origPanY: pan.y,
+            origItemX: selDim.x1,
+            origItemY: selDim.y1,
+            moved: false,
+          };
+          e.currentTarget.setPointerCapture(e.pointerId);
+          return;
+        }
+        if (Math.hypot(rawPt.x - selDim.x2, rawPt.y - selDim.y2) <= 14) {
+          dragRef.current = {
+            kind: 'dim_end2',
+            itemId: selDim.id,
+            startScreenX: e.clientX,
+            startScreenY: e.clientY,
+            origPanX: pan.x,
+            origPanY: pan.y,
+            origItemX: selDim.x2,
+            origItemY: selDim.y2,
+            moved: false,
+          };
+          e.currentTarget.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+    }
+
+    // 9. Select & Move
     const hit = hitTestWorld(rawPt);
     if (hit && hit.kind === 'text') {
       const target = textAnnotations.find((t) => t.id === hit.id);
@@ -1546,6 +1676,39 @@ export default function App() {
       pan.y
     );
 
+    if (
+      (dr.kind === 'dim_end1' || dr.kind === 'dim_end2') &&
+      dr.itemId
+    ) {
+      if (!dr.moved && Math.hypot(dxScreen, dyScreen) > 3) {
+        dr.moved = true;
+        pushHistory();
+      }
+      const rawPt = screenToWorld(e.clientX, e.clientY);
+      const snapped = findOsnapPoint(rawPt, true);
+      setOsnapPoint(snapped);
+      const targetPt = snapped || rawPt;
+      setDimLines((prev) =>
+        prev.map((d) => {
+          if (d.id !== dr.itemId) return d;
+          return dr.kind === 'dim_end1'
+            ? {
+                ...d,
+                x1: Math.round(targetPt.x),
+                y1: Math.round(targetPt.y),
+                customLabel: undefined, // Clear manual text so live cm recalculates immediately!
+              }
+            : {
+                ...d,
+                x2: Math.round(targetPt.x),
+                y2: Math.round(targetPt.y),
+                customLabel: undefined,
+              };
+        })
+      );
+      return;
+    }
+
     if (dr.kind === 'text' && dr.itemId) {
       if (!dr.moved && Math.hypot(dxScreen, dyScreen) > 3) {
         dr.moved = true;
@@ -1584,6 +1747,12 @@ export default function App() {
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     setSnapGuides([]);
+    if (
+      dragRef.current?.kind === 'dim_end1' ||
+      dragRef.current?.kind === 'dim_end2'
+    ) {
+      setOsnapPoint(null);
+    }
     if (toolMode === 'floor_patch' && patchStartRef.current) {
       const startPt = patchStartRef.current;
       patchStartRef.current = null;
@@ -2562,6 +2731,16 @@ export default function App() {
             <Sparkles className="w-3.5 h-3.5 text-[#A0703B]" />
             範例
           </button>
+          {clipboard && (
+            <button
+              onClick={handlePasteClipboard}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EFE5D7] border border-[#C9B396] text-[#5B4126] text-[11px] sm:text-xs font-bold hover:bg-[#E7DAC6] cursor-pointer"
+              title="貼上剛剛複製的物件 (Ctrl+V)"
+            >
+              <Clipboard className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">貼上</span>
+            </button>
+          )}
           <button
             onClick={handleUndo}
             disabled={history.length === 0}
@@ -2914,6 +3093,41 @@ export default function App() {
                             自動
                           </button>
                         )}
+                        <div className="h-3.5 w-px bg-[#DFD6C7] mx-0.5" />
+                        <span className="text-[11px] font-semibold text-[#5B5045]">
+                          椅面
+                        </span>
+                        <div className="inline-flex p-0.5 rounded-lg bg-[#EFEAE0] border border-[#DFD6C7]">
+                          {(
+                            [
+                              { id: 'fabric', label: '布面' },
+                              { id: 'leather', label: '真皮' },
+                              { id: 'wood', label: '實木' },
+                            ] as const
+                          ).map((cm) => {
+                            const active =
+                              (selectedFurniture.chairMaterial || 'fabric') ===
+                              cm.id;
+                            return (
+                              <button
+                                key={cm.id}
+                                onClick={() => {
+                                  pushHistory();
+                                  updateSelectedFurniture({
+                                    chairMaterial: cm.id,
+                                  });
+                                }}
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] cursor-pointer transition ${
+                                  active
+                                    ? 'bg-[#2A241F] text-white font-bold'
+                                    : 'text-[#5B5045]'
+                                }`}
+                              >
+                                {cm.label}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     );
                   })()}
@@ -3016,12 +3230,23 @@ export default function App() {
                 </div>
 
                 <button
-                  onClick={duplicateSelected}
-                  className="p-1.5 rounded-lg bg-[#F3EDE3] hover:bg-[#E7DAC6] cursor-pointer"
-                  title="複製"
+                  onClick={handleCopySelected}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F3EDE3] hover:bg-[#E7DAC6] text-[11px] font-semibold cursor-pointer"
+                  title="複製到剪貼簿 (Ctrl+C)"
                 >
                   <Copy className="w-3.5 h-3.5" />
+                  複製
                 </button>
+                {clipboard && (
+                  <button
+                    onClick={handlePasteClipboard}
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#EFE5D7] hover:bg-[#E7DAC6] text-[11px] font-bold text-[#5B4126] cursor-pointer"
+                    title="貼上相同尺寸物件 (Ctrl+V)"
+                  >
+                    <Clipboard className="w-3.5 h-3.5" />
+                    貼上
+                  </button>
+                )}
                 <button
                   onClick={deleteSelected}
                   className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
@@ -3070,6 +3295,9 @@ export default function App() {
           {selectedDim && viewMode !== 'iso' && (
             <div className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-white/96 backdrop-blur-md border border-[#D8CEBE] rounded-2xl shadow-xl px-4 py-2.5 flex flex-wrap items-center gap-2.5 text-xs max-w-[94%] z-20">
               <span className="font-bold text-[#246D8A]">尺寸標註編輯</span>
+              <span className="text-[10px] text-[#7D6E5E] hidden sm:inline">
+                (拖曳兩端圓點可重鎖位置)
+              </span>
               <label className="flex items-center gap-1.5 text-[#5B5045]">
                 顯示數值
                 <input

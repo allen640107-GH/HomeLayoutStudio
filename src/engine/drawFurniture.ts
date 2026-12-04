@@ -412,6 +412,7 @@ export function drawFurnitureLocal(
     | 'flipX'
     | 'flipY'
     | 'chairCount'
+    | 'chairMaterial'
     | 'tableMaterial'
     | 'sinkPos'
     | 'stoveBurners'
@@ -1095,15 +1096,22 @@ export function drawFurnitureLocal(
         (_, i) => -Math.PI / 2 + (i / Math.max(1, count)) * Math.PI * 2
       );
 
-      // 1. Chairs underneath table
+      // 1. Chairs underneath table (supports fabric / leather / wood chairMaterial!)
+      const chMat = item.chairMaterial || 'fabric';
+      const chCol =
+        chMat === 'leather' ? '#B88963' : chMat === 'wood' ? '#C89E70' : '#EAE0D1';
+      const chShade =
+        chMat === 'leather' ? '#8C603E' : chMat === 'wood' ? '#9B7247' : '#C4B39D';
       angles.forEach((ang) => {
         ctx.save();
         ctx.rotate(ang);
         ctx.translate(0, -r - 2);
         if (withShadow) setShadow(ctx, 7, 2, 4, 0.24);
-        ctx.fillStyle = getFabricPattern(ctx, '#EAE0D1', '#C4B39D') || '#EAE0D1';
+        ctx.save();
         roundRect(ctx, -17, -12, 34, 26, 7);
-        ctx.fill();
+        ctx.clip();
+        fillTableSurface(ctx, chMat, chCol, chShade, -17, -12, 34, 26);
+        ctx.restore();
         noShadow(ctx);
         strokeBevelRect(ctx, -17, -12, 34, 26, 7, style);
         ctx.strokeStyle = style === 'watercolor' ? '#5A432F' : '#9B7249';
@@ -1192,14 +1200,30 @@ export function drawFurnitureLocal(
       const bottomSeats = Math.floor(longSeats / 2);
       const headSeats = Math.max(0, count - longSeats); // 0, 1, or 2
 
+      const chMatRect = item.chairMaterial || 'fabric';
+      const chColRect =
+        chMatRect === 'leather'
+          ? '#B88963'
+          : chMatRect === 'wood'
+            ? '#C89E70'
+            : '#EAE0D1';
+      const chShadeRect =
+        chMatRect === 'leather'
+          ? '#8C603E'
+          : chMatRect === 'wood'
+            ? '#9B7247'
+            : '#C4B39D';
+
       const drawTuckedChair = (cx: number, cy: number, rotRad: number) => {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(rotRad);
         if (withShadow) setShadow(ctx, 6, 2, 3, 0.22);
-        ctx.fillStyle = getFabricPattern(ctx, '#EAE0D1', '#C4B39D') || '#EAE0D1';
+        ctx.save();
         roundRect(ctx, -17, -12, 34, 24, 7);
-        ctx.fill();
+        ctx.clip();
+        fillTableSurface(ctx, chMatRect, chColRect, chShadeRect, -17, -12, 34, 24);
+        ctx.restore();
         noShadow(ctx);
         strokeBevelRect(ctx, -17, -12, 34, 24, 7, style);
         ctx.strokeStyle = '#9B7249';
