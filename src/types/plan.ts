@@ -91,6 +91,7 @@ export type FurnitureType =
   | 'wardrobe_l'
   | 'cabinet'
   | 'cabinet_l'
+  | 'shoe_cabinet'
   | 'tv_console'
   | 'sofa_i'
   | 'sofa_l'
@@ -209,6 +210,12 @@ export interface FurnitureItem {
   chairCount?: number;
   /** 餐桌專用：搭配單椅的坐墊材質（布面 / 真皮 / 實木） */
   chairMaterial?: 'fabric' | 'leather' | 'wood';
+  /** 餐桌單椅／獨立單椅：配色模式（single=單色一體 / dual=椅背椅墊雙色） */
+  chairColorMode?: 'single' | 'dual';
+  /** 餐桌單椅：椅墊色（獨立單椅使用 color） */
+  chairSeatColor?: string;
+  /** 餐桌單椅／獨立單椅：椅背色（雙色模式生效） */
+  chairBackColor?: string;
   /** 通用合理材質（依各類家具物理特性動態開放對應材質） */
   tableMaterial?: TableMaterial;
   /** 廚具流理台／中島專用：洗碗槽位置 */

@@ -157,6 +157,23 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: '240×45', width: 240, depth: 45 },
     ],
   },
+  {
+    type: 'shoe_cabinet',
+    label: '玄關鞋櫃',
+    category: 'living',
+    defaultWidth: 120,
+    defaultDepth: 38,
+    height3d: 44,
+    defaultColor: '#DAC8B2',
+    defaultShade: '#B59E84',
+    zLayer: 'furniture',
+    paletteKind: 'wood',
+    sizePresets: [
+      { label: '精巧 90×35', width: 90, depth: 35 },
+      { label: '標準 120×38', width: 120, depth: 38 },
+      { label: '大器 160×40', width: 160, depth: 40 },
+    ],
+  },
   // 客廳
   {
     type: 'sofa_l',

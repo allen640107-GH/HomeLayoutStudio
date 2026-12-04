@@ -47,6 +47,7 @@ export function getAllowedMaterials(type: FurnitureType): MaterialOption[] {
     case 'tv_console':
     case 'cabinet':
     case 'cabinet_l':
+    case 'shoe_cabinet':
     case 'nightstand':
       // 櫃體可做木紋、石材檯面、霧面烤漆，但排除全玻璃與布料
       return [
@@ -413,6 +414,9 @@ export function drawFurnitureLocal(
     | 'flipY'
     | 'chairCount'
     | 'chairMaterial'
+    | 'chairColorMode'
+    | 'chairSeatColor'
+    | 'chairBackColor'
     | 'tableMaterial'
     | 'sinkPos'
     | 'stoveBurners'
@@ -918,6 +922,74 @@ export function drawFurnitureLocal(
       break;
     }
 
+    case 'shoe_cabinet': {
+      const sMat: TableMaterial = item.tableMaterial || 'wood';
+      if (withShadow) setShadow(ctx, 11, 4, 6, 0.24);
+      ctx.save();
+      roundRect(ctx, x, y, w, h, 4);
+      ctx.clip();
+      fillTableSurface(ctx, sMat, col, shade, x, y, w, h);
+      ctx.restore();
+      noShadow(ctx);
+      strokeBevelRect(ctx, x, y, w, h, 4, style);
+
+      // Louvered shoe cabinet door division lines
+      const doors = Math.max(2, Math.round(w / 42));
+      const dw = w / doors;
+      ctx.strokeStyle = 'rgba(80, 56, 32, 0.30)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < doors; i++) {
+        ctx.beginPath();
+        ctx.moveTo(x + i * dw, y + 3);
+        ctx.lineTo(x + i * dw, y + h - 3);
+        ctx.stroke();
+      }
+      // Subtle top recess ledge line
+      ctx.strokeStyle = 'rgba(255, 252, 245, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 4, y + h - 5);
+      ctx.lineTo(x + w - 4, y + h - 5);
+      ctx.stroke();
+
+      // Entryway tabletop styling: Leather key catch-all tray + Diffuser bottle + Small vase
+      ctx.save();
+      ctx.translate(x + w * 0.24, 0);
+      setShadow(ctx, 3, 1, 2, 0.18);
+      ctx.fillStyle = '#B88963';
+      roundRect(ctx, -11, -8, 22, 16, 4);
+      ctx.fill();
+      noShadow(ctx);
+      // Key metallic glint inside tray
+      ctx.strokeStyle = '#E5D3B3';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(-3, 0, 2.5, 0, Math.PI * 2);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(6, 0);
+      ctx.stroke();
+      ctx.restore();
+
+      // Reed diffuser / small decor vase on right side
+      ctx.save();
+      ctx.translate(x + w * 0.78, 0);
+      setShadow(ctx, 3, 1, 2, 0.18);
+      ctx.fillStyle = '#FAF8F4';
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fill();
+      noShadow(ctx);
+      ctx.strokeStyle = '#7D6852';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(-6, -7);
+      ctx.moveTo(0, 0); ctx.lineTo(5, -7);
+      ctx.moveTo(0, 0); ctx.lineTo(7, 4);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+
     case 'cabinet': {
       const cMat: TableMaterial = item.tableMaterial || 'wood';
       if (withShadow) setShadow(ctx, 11, 4, 6, 0.24);
@@ -1096,12 +1168,17 @@ export function drawFurnitureLocal(
         (_, i) => -Math.PI / 2 + (i / Math.max(1, count)) * Math.PI * 2
       );
 
-      // 1. Chairs underneath table (supports fabric / leather / wood chairMaterial!)
+      // 1. Chairs underneath table (supports material + single/dual color!)
       const chMat = item.chairMaterial || 'fabric';
-      const chCol =
+      const defaultSeat =
         chMat === 'leather' ? '#B88963' : chMat === 'wood' ? '#C89E70' : '#EAE0D1';
+      const chCol = item.chairSeatColor || defaultSeat;
       const chShade =
-        chMat === 'leather' ? '#8C603E' : chMat === 'wood' ? '#9B7247' : '#C4B39D';
+        chMat === 'leather' ? '#8C603E' : chMat === 'wood' ? '#9B7247' : '#B8A894';
+      const chBack =
+        item.chairColorMode === 'single'
+          ? chCol
+          : item.chairBackColor || (style === 'watercolor' ? '#5A432F' : '#9B7249');
       angles.forEach((ang) => {
         ctx.save();
         ctx.rotate(ang);
@@ -1114,7 +1191,7 @@ export function drawFurnitureLocal(
         ctx.restore();
         noShadow(ctx);
         strokeBevelRect(ctx, -17, -12, 34, 26, 7, style);
-        ctx.strokeStyle = style === 'watercolor' ? '#5A432F' : '#9B7249';
+        ctx.strokeStyle = chBack;
         ctx.lineWidth = 5;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -1201,18 +1278,23 @@ export function drawFurnitureLocal(
       const headSeats = Math.max(0, count - longSeats); // 0, 1, or 2
 
       const chMatRect = item.chairMaterial || 'fabric';
-      const chColRect =
+      const defaultSeatRect =
         chMatRect === 'leather'
           ? '#B88963'
           : chMatRect === 'wood'
             ? '#C89E70'
             : '#EAE0D1';
+      const chColRect = item.chairSeatColor || defaultSeatRect;
       const chShadeRect =
         chMatRect === 'leather'
           ? '#8C603E'
           : chMatRect === 'wood'
             ? '#9B7247'
-            : '#C4B39D';
+            : '#B8A894';
+      const chBackRect =
+        item.chairColorMode === 'single'
+          ? chColRect
+          : item.chairBackColor || '#9B7249';
 
       const drawTuckedChair = (cx: number, cy: number, rotRad: number) => {
         ctx.save();
@@ -1226,7 +1308,7 @@ export function drawFurnitureLocal(
         ctx.restore();
         noShadow(ctx);
         strokeBevelRect(ctx, -17, -12, 34, 24, 7, style);
-        ctx.strokeStyle = '#9B7249';
+        ctx.strokeStyle = chBackRect;
         ctx.lineWidth = 4.8;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -1436,8 +1518,12 @@ export function drawFurnitureLocal(
       noShadow(ctx);
       strokeBevelRect(ctx, x + 4, y + 8, w - 8, h - 12, 8, style);
 
-      // Bentwood curved backrest along top edge
-      ctx.strokeStyle = style === 'watercolor' ? '#4A3A2C' : shade;
+      // Bentwood / Dual-Tone or Single-Tone Backrest along top edge
+      const chairBackStroke =
+        item.chairColorMode === 'single'
+          ? col
+          : item.chairBackColor || (style === 'watercolor' ? '#4A3A2C' : shade);
+      ctx.strokeStyle = chairBackStroke;
       ctx.lineWidth = 6;
       ctx.lineCap = 'round';
       ctx.beginPath();

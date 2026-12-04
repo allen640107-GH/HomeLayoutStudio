@@ -8,6 +8,7 @@ import {
   FlipHorizontal2,
   FlipVertical2,
   FolderOpen,
+  HelpCircle,
   Layers,
   Maximize2,
   MousePointer2,
@@ -35,6 +36,7 @@ import { BomModal } from './components/BomModal';
 import { ExportModal } from './components/ExportModal';
 import { FreeNumberInput } from './components/FreeNumberInput';
 import { FurnitureThumb } from './components/FurnitureThumb';
+import { HelpModal } from './components/HelpModal';
 import { SplashLoader } from './components/SplashLoader';
 import { StartHubModal } from './components/StartHubModal';
 import { StudioLogo } from './components/StudioLogo';
@@ -150,6 +152,7 @@ export default function App() {
   const [showSplash, setShowSplash] = useState<boolean>(true);
   const [showStartHub, setShowStartHub] = useState<boolean>(true);
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
+  const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
   const [isDirty, setIsDirty] = useState<boolean>(false);
   const [savedDraftMeta, setSavedDraftMeta] = useState<{
     projectName: string;
@@ -994,6 +997,7 @@ export default function App() {
           handlePasteClipboard();
         }
       } else if (e.key === 'Escape') {
+        setShowHelpModal(false);
         setDraftPolyline([]);
         setMeasurePts([]);
         setCalibratePts([]);
@@ -2016,6 +2020,17 @@ export default function App() {
     selectedFurniture?.type === 'kitchen_counter' ||
     selectedFurniture?.type === 'kitchen_island';
 
+  const isSingleChair = selectedFurniture?.type === 'chair';
+
+  const CHAIR_BACK_SWATCHES = [
+    { name: '原木棕', hex: '#9B7249' },
+    { name: '深胡桃', hex: '#63442A' },
+    { name: '奶油白', hex: '#EDE6DB' },
+    { name: '霧霾灰', hex: '#8F8A82' },
+    { name: '森系綠', hex: '#5D7462' },
+    { name: '炭黑鐵件', hex: '#3D3B38' },
+  ];
+
   const diningLimits = useMemo(() => {
     if (!selectedFurniture || !isDiningTable) return null;
     return getDiningChairLimits(
@@ -2761,6 +2776,14 @@ export default function App() {
             )}
           </button>
           <button
+            onClick={() => setShowHelpModal(true)}
+            className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-white border border-[#DDD5C7] text-xs font-bold text-[#473E35] hover:bg-[#F3EDE3] cursor-pointer"
+            title="開啟基本使用教學"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-[#8A5A2B]" />
+            <span className="hidden md:inline">幫助</span>
+          </button>
+          <button
             onClick={toggleFullscreen}
             className="hidden lg:flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#DDD5C7] text-[#473E35] hover:bg-[#F3EDE3] cursor-pointer"
             title="全螢幕"
@@ -3128,9 +3151,145 @@ export default function App() {
                             );
                           })}
                         </div>
+
+                        {/* Chair Single/Dual Tone + Seat & Back Color Pickers */}
+                        <div className="inline-flex p-0.5 rounded-lg bg-[#EFEAE0] border border-[#DFD6C7]">
+                          {(
+                            [
+                              { id: 'dual', label: '雙色' },
+                              { id: 'single', label: '單色' },
+                            ] as const
+                          ).map((modeOpt) => {
+                            const active =
+                              (selectedFurniture.chairColorMode || 'dual') ===
+                              modeOpt.id;
+                            return (
+                              <button
+                                key={modeOpt.id}
+                                onClick={() =>
+                                  updateSelectedFurniture({
+                                    chairColorMode: modeOpt.id,
+                                  })
+                                }
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] cursor-pointer transition ${
+                                  active
+                                    ? 'bg-[#2A241F] text-white font-bold'
+                                    : 'text-[#5B5045]'
+                                }`}
+                              >
+                                {modeOpt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="flex items-center gap-1" title="椅墊顏色">
+                          <span className="text-[10px] text-[#7A6D5F]">墊</span>
+                          {FABRIC_SWATCHES.map((sw) => (
+                            <button
+                              key={`dseat-${sw.name}`}
+                              title={`椅墊：${sw.name}`}
+                              onClick={() =>
+                                updateSelectedFurniture({
+                                  chairSeatColor: sw.color,
+                                })
+                              }
+                              style={{ backgroundColor: sw.color }}
+                              className={`w-3.5 h-3.5 rounded-full border cursor-pointer ${
+                                selectedFurniture.chairSeatColor === sw.color
+                                  ? 'ring-2 ring-[#2A241F] border-white'
+                                  : 'border-[#A69A8C]'
+                              }`}
+                            />
+                          ))}
+                        </div>
+
+                        {(selectedFurniture.chairColorMode || 'dual') ===
+                          'dual' && (
+                          <div className="flex items-center gap-1" title="椅背顏色">
+                            <span className="text-[10px] text-[#7A6D5F]">背</span>
+                            {CHAIR_BACK_SWATCHES.map((sw) => (
+                              <button
+                                key={`dback-${sw.name}`}
+                                title={`椅背：${sw.name}`}
+                                onClick={() =>
+                                  updateSelectedFurniture({
+                                    chairBackColor: sw.hex,
+                                  })
+                                }
+                                style={{ backgroundColor: sw.hex }}
+                                className={`w-3.5 h-3.5 rounded-full border cursor-pointer ${
+                                  selectedFurniture.chairBackColor === sw.hex
+                                    ? 'ring-2 ring-[#2A241F] border-white'
+                                    : 'border-[#A69A8C]'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                        )}
                       </div>
                     );
                   })()}
+
+                  {/* Standalone Single Chair: Dual-Tone / Single-Tone & Backrest Color */}
+                  {isSingleChair && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="inline-flex p-0.5 rounded-lg bg-[#EFEAE0] border border-[#DFD6C7]">
+                        {(
+                          [
+                            { id: 'dual', label: '椅背椅墊雙色' },
+                            { id: 'single', label: '單色一體' },
+                          ] as const
+                        ).map((modeOpt) => {
+                          const active =
+                            (selectedFurniture.chairColorMode || 'dual') ===
+                            modeOpt.id;
+                          return (
+                            <button
+                              key={modeOpt.id}
+                              onClick={() =>
+                                updateSelectedFurniture({
+                                  chairColorMode: modeOpt.id,
+                                })
+                              }
+                              className={`px-2 py-0.5 rounded-md text-[10px] cursor-pointer transition ${
+                                active
+                                  ? 'bg-[#2A241F] text-white font-bold'
+                                  : 'text-[#5B5045]'
+                              }`}
+                            >
+                              {modeOpt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {(selectedFurniture.chairColorMode || 'dual') === 'dual' && (
+                        <div className="flex items-center gap-1">
+                          <span className="text-[10px] font-semibold text-[#5B5045]">
+                            椅背色
+                          </span>
+                          {CHAIR_BACK_SWATCHES.map((sw) => (
+                            <button
+                              key={`sback-${sw.name}`}
+                              title={`椅背：${sw.name}`}
+                              onClick={() =>
+                                updateSelectedFurniture({
+                                  chairBackColor: sw.hex,
+                                })
+                              }
+                              style={{ backgroundColor: sw.hex }}
+                              className={`w-4 h-4 rounded-full border cursor-pointer ${
+                                selectedFurniture.chairBackColor === sw.hex
+                                  ? 'ring-2 ring-[#2A241F] border-white'
+                                  : 'border-[#A69A8C]'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -3779,6 +3938,9 @@ export default function App() {
           onClose={() => setShowExportModal(false)}
         />
       )}
+
+      {/* HELP / BASIC TUTORIAL FLOATING MODAL */}
+      {showHelpModal && <HelpModal onClose={() => setShowHelpModal(false)} />}
 
       {/* BOM MODAL */}
       {showBom && (
