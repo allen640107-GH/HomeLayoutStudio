@@ -49,6 +49,14 @@ export function getAllowedMaterials(type: FurnitureType): MaterialOption[] {
         { id: 'stone', label: '石材檯面', defaultColor: '#F0EDE7', defaultShade: '#C8C3B9', paletteKind: 'stone' },
         { id: 'lacquer', label: '霧面烤漆', defaultColor: '#ECE6DC', defaultShade: '#CBC1B2', paletteKind: 'wood' },
       ];
+    case 'kitchen_counter':
+    case 'kitchen_island':
+      return [
+        { id: 'stone', label: '石材檯面', defaultColor: '#F3F1ED', defaultShade: '#CFCBC3', paletteKind: 'stone' },
+        { id: 'wood', label: '木紋檯面', defaultColor: '#C89E70', defaultShade: '#9B7247', paletteKind: 'wood' },
+        { id: 'lacquer', label: '霧面烤漆', defaultColor: '#EFECE6', defaultShade: '#CFC8BC', paletteKind: 'wood' },
+        { id: 'terrazzo', label: '磨石子', defaultColor: '#EDE8DF', defaultShade: '#C5B8A3', paletteKind: 'stone' },
+      ];
     case 'wardrobe':
     case 'wardrobe_l':
       // 衣櫃可做木紋、霧面烤漆、鋁框玻璃，但絕對排除石材！
@@ -393,6 +401,8 @@ export function drawFurnitureLocal(
     | 'flipY'
     | 'chairCount'
     | 'tableMaterial'
+    | 'sinkPos'
+    | 'stoveBurners'
   >,
   style: RenderStyle,
   withShadow = true
@@ -1253,6 +1263,129 @@ export function drawFurnitureLocal(
       ctx.beginPath();
       ctx.arc(-2, -1, 4.2, 0, Math.PI * 2);
       ctx.fill();
+      break;
+    }
+
+    case 'kitchen_counter':
+    case 'kitchen_island': {
+      const isIsland = item.type === 'kitchen_island';
+      const kMat: TableMaterial = item.tableMaterial || 'stone';
+      const sinkPos = item.sinkPos ?? (isIsland ? 'center' : 'left');
+      const burners = item.stoveBurners ?? (isIsland ? 0 : 2);
+
+      if (withShadow) setShadow(ctx, 14, 5, 7, 0.25);
+      ctx.save();
+      roundRect(ctx, x, y, w, h, isIsland ? 6 : 3);
+      ctx.clip();
+      fillTableSurface(ctx, kMat, col, shade, x, y, w, h);
+      ctx.restore();
+      noShadow(ctx);
+      strokeBevelRect(ctx, x, y, w, h, isIsland ? 6 : 3, style);
+
+      // Island seating overhang subtle line along bottom edge
+      if (isIsland) {
+        ctx.strokeStyle = 'rgba(90, 76, 62, 0.25)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x + 8, y + h - 24);
+        ctx.lineTo(x + w - 8, y + h - 24);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      const workH = isIsland ? h - 24 : h;
+      const workCenterY = y + workH / 2;
+      const sinkW = Math.min(62, w * 0.28);
+      const sinkH = Math.min(40, workH - 16);
+
+      // 1. Draw Stainless Steel Sink at left / center / right
+      if (sinkPos !== 'none') {
+        const sinkCx =
+          sinkPos === 'left'
+            ? x + Math.max(sinkW / 2 + 14, w * 0.22)
+            : sinkPos === 'right'
+              ? x + w - Math.max(sinkW / 2 + 14, w * 0.22)
+              : 0;
+        ctx.fillStyle = '#DCE2E6';
+        roundRect(ctx, sinkCx - sinkW / 2, workCenterY - sinkH / 2, sinkW, sinkH, 5);
+        ctx.fill();
+        ctx.strokeStyle = '#89939C';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        // Drain & Faucet
+        ctx.fillStyle = '#5C656D';
+        ctx.beginPath();
+        ctx.arc(sinkCx, workCenterY, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#6C757D';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(sinkCx, workCenterY - sinkH / 2 - 4);
+        ctx.lineTo(sinkCx, workCenterY - sinkH / 2 + 9);
+        ctx.stroke();
+      }
+
+      // 2. Draw Gas / IH Stove (1, 2, or 3 burners) automatically avoiding the sink!
+      if (burners > 0) {
+        const stoveW =
+          burners === 1
+            ? Math.min(46, w * 0.22)
+            : burners === 2
+              ? Math.min(76, w * 0.34)
+              : Math.min(92, w * 0.4);
+        const stoveH = Math.min(42, workH - 14);
+        const stoveCx =
+          sinkPos === 'right'
+            ? x + Math.max(stoveW / 2 + 14, w * 0.24)
+            : sinkPos === 'left' || sinkPos === 'center'
+              ? x + w - Math.max(stoveW / 2 + 14, w * 0.24)
+              : 0;
+
+        ctx.fillStyle = '#2A2E33';
+        roundRect(
+          ctx,
+          stoveCx - stoveW / 2,
+          workCenterY - stoveH / 2,
+          stoveW,
+          stoveH,
+          4
+        );
+        ctx.fill();
+
+        const drawBurner = (bx: number, by: number, br: number) => {
+          ctx.strokeStyle = '#A6AFB8';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#4B525A';
+          ctx.beginPath();
+          ctx.arc(bx, by, br * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+          // Cross grate
+          ctx.strokeStyle = '#CFD6DC';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(bx - br - 2, by);
+          ctx.lineTo(bx + br + 2, by);
+          ctx.moveTo(bx, by - br - 2);
+          ctx.lineTo(bx, by + br + 2);
+          ctx.stroke();
+        };
+
+        if (burners === 1) {
+          drawBurner(stoveCx, workCenterY, 10);
+        } else if (burners === 2) {
+          drawBurner(stoveCx - stoveW * 0.24, workCenterY, 9.5);
+          drawBurner(stoveCx + stoveW * 0.24, workCenterY, 11);
+        } else {
+          // 3 burners: 2 large on sides + 1 smaller center-top
+          drawBurner(stoveCx - stoveW * 0.28, workCenterY + 3, 10);
+          drawBurner(stoveCx + stoveW * 0.28, workCenterY + 3, 10.5);
+          drawBurner(stoveCx, workCenterY - 8, 7);
+        }
+      }
       break;
     }
 

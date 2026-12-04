@@ -45,6 +45,7 @@ import {
   FURNITURE_CATEGORIES,
   getCatalogItem,
   STONE_SWATCHES,
+  TILE_GRID_SIZES,
   TILE_MATERIALS,
   WOOD_SWATCHES,
   type FurnitureCatalogItem,
@@ -87,6 +88,7 @@ import type {
   SurfaceMaterial,
   TextAnnotation,
   TextFontFamily,
+  TileGridSize,
   TileMaterial,
   ToolMode,
   UnitPreset,
@@ -186,6 +188,7 @@ export default function App() {
   const [isoQuarter, setIsoQuarter] = useState<number>(0);
   const [floorMat, setFloorMat] = useState<FloorMaterial>('oak');
   const [tileMat, setTileMat] = useState<TileMaterial>('marble');
+  const [tileGridSize, setTileGridSize] = useState<TileGridSize>(60);
   const [roomMaterials, setRoomMaterials] = useState<Record<string, SurfaceMaterial>>({});
   const [customPatches, setCustomPatches] = useState<CustomFloorPatch[]>([]);
   const [activeZoneMat, setActiveZoneMat] = useState<SurfaceMaterial>('hex');
@@ -434,6 +437,7 @@ export default function App() {
         units,
         floorMat,
         tileMat,
+        tileGridSize,
         roomMaterials,
         customPatches,
         furniture,
@@ -498,6 +502,7 @@ export default function App() {
       setProjectName(parsed.projectName || fallbackName || '未命名專案');
       setFloorMat(parsed.floorMat || 'oak');
       setTileMat(parsed.tileMat || 'marble');
+      setTileGridSize(parsed.tileGridSize || 60);
       setRoomMaterials(parsed.roomMaterials || {});
       setCustomPatches(parsed.customPatches || []);
       setFurniture(parsed.furniture || []);
@@ -781,6 +786,7 @@ export default function App() {
         unit,
         floorMat,
         tileMat,
+        tileGridSize,
         roomMaterials,
         customPatches,
         furniture,
@@ -805,6 +811,7 @@ export default function App() {
         style,
         floorMat,
         tileMat,
+        tileGridSize,
         roomMaterials,
         customPatches,
         draftPatch,
@@ -845,6 +852,7 @@ export default function App() {
     unit,
     floorMat,
     tileMat,
+    tileGridSize,
     roomMaterials,
     customPatches,
     draftPatch,
@@ -1688,6 +1696,7 @@ export default function App() {
     isoQuarter,
     floorMat,
     tileMat,
+    tileGridSize,
     roomMaterials,
     customPatches,
     furniture,
@@ -1833,6 +1842,10 @@ export default function App() {
   const isDiningTable =
     selectedFurniture?.type === 'dining_set_round' ||
     selectedFurniture?.type === 'dining_set_rect';
+
+  const isKitchenUnit =
+    selectedFurniture?.type === 'kitchen_counter' ||
+    selectedFurniture?.type === 'kitchen_island';
 
   const diningLimits = useMemo(() => {
     if (!selectedFurniture || !isDiningTable) return null;
@@ -2450,23 +2463,44 @@ export default function App() {
           <div className="hidden xl:flex items-center gap-1.5">
             <select
               value={floorMat}
-              onChange={(e) => setFloorMat(e.target.value as FloorMaterial)}
+              onChange={(e) => {
+                setFloorMat(e.target.value as FloorMaterial);
+                setIsDirty(true);
+              }}
               className="bg-white border border-[#DDD5C7] rounded-xl px-2 py-1.5 text-xs font-semibold text-[#3F362E] cursor-pointer outline-none"
             >
               {FLOOR_MATERIALS.map((m) => (
                 <option key={m.id} value={m.id}>
-                  地板：{m.label}
+                  地坪：{m.label}
+                </option>
+              ))}
+            </select>
+            <select
+              value={tileGridSize}
+              onChange={(e) => {
+                setTileGridSize(Number(e.target.value) as TileGridSize);
+                setIsDirty(true);
+              }}
+              title="拋光石英磚／石材磁磚分割大小 (1:1 真實公分)"
+              className="bg-white border border-[#DDD5C7] rounded-xl px-2 py-1.5 text-xs font-semibold text-[#6E563B] cursor-pointer outline-none"
+            >
+              {TILE_GRID_SIZES.map((g) => (
+                <option key={g.size} value={g.size}>
+                  磚縫 {g.label}
                 </option>
               ))}
             </select>
             <select
               value={tileMat}
-              onChange={(e) => setTileMat(e.target.value as TileMaterial)}
+              onChange={(e) => {
+                setTileMat(e.target.value as TileMaterial);
+                setIsDirty(true);
+              }}
               className="bg-white border border-[#DDD5C7] rounded-xl px-2 py-1.5 text-xs font-semibold text-[#3F362E] cursor-pointer outline-none"
             >
               {TILE_MATERIALS.map((m) => (
                 <option key={m.id} value={m.id}>
-                  磁磚：{m.label}
+                  廚衛：{m.label}
                 </option>
               ))}
             </select>
@@ -2734,6 +2768,86 @@ export default function App() {
                           </button>
                         );
                       })}
+                    </div>
+                  )}
+
+                  {isKitchenUnit && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex items-center gap-1">
+                        <span className="text-[11px] font-semibold text-[#5B5045]">
+                          水槽
+                        </span>
+                        <div className="inline-flex p-0.5 rounded-lg bg-[#EFEAE0] border border-[#DFD6C7]">
+                          {(
+                            [
+                              { id: 'left', label: '左' },
+                              { id: 'center', label: '中' },
+                              { id: 'right', label: '右' },
+                              { id: 'none', label: '無' },
+                            ] as const
+                          ).map((sp) => {
+                            const curSink =
+                              selectedFurniture.sinkPos ??
+                              (selectedFurniture.type === 'kitchen_island'
+                                ? 'center'
+                                : 'left');
+                            return (
+                              <button
+                                key={sp.id}
+                                onClick={() => {
+                                  pushHistory();
+                                  updateSelectedFurniture({ sinkPos: sp.id });
+                                }}
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] cursor-pointer transition ${
+                                  curSink === sp.id
+                                    ? 'bg-[#2A241F] text-white font-bold'
+                                    : 'text-[#5B5045]'
+                                }`}
+                              >
+                                {sp.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <span className="text-[11px] font-semibold text-[#5B5045]">
+                          瓦斯/IH爐
+                        </span>
+                        <div className="inline-flex p-0.5 rounded-lg bg-[#EFEAE0] border border-[#DFD6C7]">
+                          {(
+                            [
+                              { b: 0, label: '無' },
+                              { b: 1, label: '單口' },
+                              { b: 2, label: '雙口' },
+                              { b: 3, label: '三口' },
+                            ] as const
+                          ).map((st) => {
+                            const curB =
+                              selectedFurniture.stoveBurners ??
+                              (selectedFurniture.type === 'kitchen_island'
+                                ? 0
+                                : 2);
+                            return (
+                              <button
+                                key={st.b}
+                                onClick={() => {
+                                  pushHistory();
+                                  updateSelectedFurniture({ stoveBurners: st.b });
+                                }}
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] cursor-pointer transition ${
+                                  curB === st.b
+                                    ? 'bg-[#2A241F] text-white font-bold'
+                                    : 'text-[#5B5045]'
+                                }`}
+                              >
+                                {st.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                     </div>
                   )}
 
@@ -3264,17 +3378,18 @@ export default function App() {
                         ))}
                       </select>
                     </div>
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-3 gap-2">
                       <div>
                         <label className="block font-bold text-[#6E5B47] mb-1">
-                          主空間木地板
+                          全室地坪材質
                         </label>
                         <select
                           value={floorMat}
-                          onChange={(e) =>
-                            setFloorMat(e.target.value as FloorMaterial)
-                          }
-                          className="w-full bg-white border border-[#D8CEBE] rounded-xl px-2.5 py-2 font-semibold"
+                          onChange={(e) => {
+                            setFloorMat(e.target.value as FloorMaterial);
+                            setIsDirty(true);
+                          }}
+                          className="w-full bg-white border border-[#D8CEBE] rounded-xl px-2 py-2 font-semibold"
                         >
                           {FLOOR_MATERIALS.map((m) => (
                             <option key={m.id} value={m.id}>
@@ -3285,14 +3400,34 @@ export default function App() {
                       </div>
                       <div>
                         <label className="block font-bold text-[#6E5B47] mb-1">
-                          廚衛磁磚 / 石材
+                          磚縫分割尺寸
+                        </label>
+                        <select
+                          value={tileGridSize}
+                          onChange={(e) => {
+                            setTileGridSize(Number(e.target.value) as TileGridSize);
+                            setIsDirty(true);
+                          }}
+                          className="w-full bg-white border border-[#D8CEBE] rounded-xl px-2 py-2 font-semibold"
+                        >
+                          {TILE_GRID_SIZES.map((g) => (
+                            <option key={g.size} value={g.size}>
+                              {g.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-bold text-[#6E5B47] mb-1">
+                          廚衛磁磚
                         </label>
                         <select
                           value={tileMat}
-                          onChange={(e) =>
-                            setTileMat(e.target.value as TileMaterial)
-                          }
-                          className="w-full bg-white border border-[#D8CEBE] rounded-xl px-2.5 py-2 font-semibold"
+                          onChange={(e) => {
+                            setTileMat(e.target.value as TileMaterial);
+                            setIsDirty(true);
+                          }}
+                          className="w-full bg-white border border-[#D8CEBE] rounded-xl px-2 py-2 font-semibold"
                         >
                           {TILE_MATERIALS.map((m) => (
                             <option key={m.id} value={m.id}>

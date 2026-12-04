@@ -16,6 +16,7 @@ import type {
   SurfaceMaterial,
   TextAnnotation,
   TextFontFamily,
+  TileGridSize,
   TileMaterial,
   UnitPreset,
 } from '../types/plan';
@@ -358,33 +359,7 @@ function drawUnitFixedKitchenBath(
   style: RenderStyle
 ) {
   if (unitId === 'A1') {
-    // Kitchen Counter
-    ctx.save();
-    setShadow(ctx, 10, 3, 5, 0.2);
-    ctx.fillStyle = '#F7F5F0';
-    roundRect(ctx, 78, 602, 212, 61, 3);
-    ctx.fill();
-    noShadow(ctx);
-    strokeBevelRect(ctx, 78, 602, 212, 61, 3, style);
-    ctx.fillStyle = '#DCE2E6';
-    roundRect(ctx, 94, 611, 60, 40, 5);
-    ctx.fill();
-    ctx.strokeStyle = '#89939C';
-    ctx.stroke();
-    ctx.fillStyle = '#2B2F34';
-    roundRect(ctx, 192, 611, 78, 40, 4);
-    ctx.fill();
-    ctx.strokeStyle = '#9BA4AD';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(214, 631, 10, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(248, 631, 12, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    // Bath Fixtures
+    // Bath Fixtures (Kitchen counter is now an editable furniture block!)
     ctx.save();
     ctx.fillStyle = 'rgba(182, 218, 232, 0.28)';
     ctx.fillRect(458, 592, 100, 72);
@@ -420,31 +395,6 @@ function drawUnitFixedKitchenBath(
     ctx.restore();
   } else if (unitId === 'B2') {
     ctx.save();
-    setShadow(ctx, 10, 3, 5, 0.2);
-    ctx.fillStyle = '#F7F5F0';
-    roundRect(ctx, 82, 632, 245, 61, 3);
-    ctx.fill();
-    noShadow(ctx);
-    strokeBevelRect(ctx, 82, 632, 245, 61, 3, style);
-    ctx.fillStyle = '#DCE2E6';
-    roundRect(ctx, 100, 641, 64, 40, 5);
-    ctx.fill();
-    ctx.strokeStyle = '#89939C';
-    ctx.stroke();
-    ctx.fillStyle = '#2B2F34';
-    roundRect(ctx, 215, 641, 86, 40, 4);
-    ctx.fill();
-    ctx.strokeStyle = '#9BA4AD';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(240, 661, 10, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(276, 661, 12, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.save();
     ctx.fillStyle = '#FFFFFF';
     roundRect(ctx, 550, 414, 135, 58, 8);
     ctx.fill();
@@ -464,6 +414,7 @@ export interface Render2DParams {
   style: RenderStyle;
   floorMat: FloorMaterial;
   tileMat: TileMaterial;
+  tileGridSize?: TileGridSize;
   roomMaterials: Record<string, SurfaceMaterial>;
   customPatches: CustomFloorPatch[];
   draftPatch: { x: number; y: number; w: number; h: number } | null;
@@ -519,6 +470,7 @@ export function render2DScene(p: Render2DParams) {
     style,
     floorMat,
     tileMat,
+    tileGridSize = 60,
     roomMaterials,
     customPatches,
     draftPatch,
@@ -569,8 +521,8 @@ export function render2DScene(p: Render2DParams) {
   ctx.translate(ox, oy);
   ctx.scale(scale, scale);
 
-  const woodCanvas = getFloorTextureCanvas(floorMat, style);
-  const tileCanvas = getTileTextureCanvas(tileMat, style);
+  const woodCanvas = getFloorTextureCanvas(floorMat, style, tileGridSize);
+  const tileCanvas = getTileTextureCanvas(tileMat, style, tileGridSize);
   const woodPat = ctx.createPattern(woodCanvas, 'repeat')!;
 
   if (unit.id !== 'CUSTOM') {
@@ -617,14 +569,14 @@ export function render2DScene(p: Render2DParams) {
         rz.defaultMaterial === 'travertine'
           ? tileMat
           : floorMat);
-      const tex = getSurfaceTextureCanvas(mat, style);
+      const tex = getSurfaceTextureCanvas(mat, style, tileGridSize);
       ctx.fillStyle = ctx.createPattern(tex, 'repeat')!;
       ctx.fillRect(rz.x, rz.y, rz.w, rz.h);
     });
 
     // User-drawn custom floor material patches (e.g. entry hex-tile zone, marble island zone)
     customPatches.forEach((patch) => {
-      const tex = getSurfaceTextureCanvas(patch.material, style);
+      const tex = getSurfaceTextureCanvas(patch.material, style, tileGridSize);
       ctx.save();
       ctx.fillStyle = ctx.createPattern(tex, 'repeat')!;
       ctx.fillRect(patch.x, patch.y, patch.w, patch.h);
@@ -998,6 +950,7 @@ export function renderIsoScene(params: {
   unit: UnitPreset;
   floorMat: FloorMaterial;
   tileMat: TileMaterial;
+  tileGridSize?: TileGridSize;
   roomMaterials: Record<string, SurfaceMaterial>;
   customPatches: CustomFloorPatch[];
   furniture: FurnitureItem[];
@@ -1013,6 +966,7 @@ export function renderIsoScene(params: {
     unit,
     floorMat,
     tileMat,
+    tileGridSize = 60,
     roomMaterials,
     customPatches,
     furniture,
@@ -1128,7 +1082,7 @@ export function renderIsoScene(params: {
     ctx.restore();
   }
 
-  const woodTex = getFloorTextureCanvas(floorMat, 'studio3d');
+  const woodTex = getFloorTextureCanvas(floorMat, 'studio3d', tileGridSize);
 
   // 1. Floor slab with projected wood + tile + rugs!
   const rugs = furniture.filter((f) => f.zLayer === 'rug');
@@ -1154,12 +1108,12 @@ export function renderIsoScene(params: {
           rz.defaultMaterial === 'travertine'
             ? tileMat
             : floorMat);
-        const tex = getSurfaceTextureCanvas(mat, 'studio3d');
+        const tex = getSurfaceTextureCanvas(mat, 'studio3d', tileGridSize);
         g.fillStyle = g.createPattern(tex, 'repeat')!;
         g.fillRect(rz.x - unit.interior.x, rz.y - unit.interior.y, rz.w, rz.h);
       });
       customPatches.forEach((patch) => {
-        const tex = getSurfaceTextureCanvas(patch.material, 'studio3d');
+        const tex = getSurfaceTextureCanvas(patch.material, 'studio3d', tileGridSize);
         g.fillStyle = g.createPattern(tex, 'repeat')!;
         g.fillRect(
           patch.x - unit.interior.x,

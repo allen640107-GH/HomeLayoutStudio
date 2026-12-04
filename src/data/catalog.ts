@@ -363,6 +363,40 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: '扶手椅 54×52', width: 54, depth: 52 },
     ],
   },
+  {
+    type: 'kitchen_counter',
+    label: '一字流理台',
+    category: 'dining',
+    defaultWidth: 220,
+    defaultDepth: 62,
+    height3d: 36,
+    defaultColor: '#F3F1ED',
+    defaultShade: '#CFCBC3',
+    zLayer: 'furniture',
+    paletteKind: 'stone',
+    sizePresets: [
+      { label: '精巧 180×60', width: 180, depth: 60 },
+      { label: '標準 220×62', width: 220, depth: 62 },
+      { label: '大廚 270×65', width: 270, depth: 65 },
+    ],
+  },
+  {
+    type: 'kitchen_island',
+    label: '中島流理台',
+    category: 'dining',
+    defaultWidth: 210,
+    defaultDepth: 90,
+    height3d: 38,
+    defaultColor: '#EFECE6',
+    defaultShade: '#C8C2B8',
+    zLayer: 'furniture',
+    paletteKind: 'stone',
+    sizePresets: [
+      { label: '精巧 160×80', width: 160, depth: 80 },
+      { label: '標準 210×90', width: 210, depth: 90 },
+      { label: '大中島 260×95', width: 260, depth: 95 },
+    ],
+  },
   // 家電與車庫
   {
     type: 'fridge',
@@ -540,7 +574,18 @@ export const FLOOR_MATERIALS: { id: FloorMaterial; label: string }[] = [
   { id: 'walnut', label: '溫潤胡桃木' },
   { id: 'ash', label: '北歐白蠟木' },
   { id: 'gray_wood', label: '莫蘭迪灰木' },
+  { id: 'quartz_polished', label: '拋光石英磚' },
+  { id: 'stone_marble', label: '天然大理石' },
+  { id: 'stone_travertine', label: '暖色洞石地坪' },
+  { id: 'stone_slate', label: '質感岩板灰' },
   { id: 'terrazzo', label: '奶油磨石子' },
+];
+
+export const TILE_GRID_SIZES: { size: 30 | 60 | 90 | 120; label: string }[] = [
+  { size: 30, label: '30×30 cm' },
+  { size: 60, label: '60×60 cm' },
+  { size: 90, label: '90×90 cm' },
+  { size: 120, label: '120×120 cm' },
 ];
 
 export const TILE_MATERIALS: { id: TileMaterial; label: string }[] = [

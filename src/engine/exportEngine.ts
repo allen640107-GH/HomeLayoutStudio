@@ -9,6 +9,7 @@ import type {
   RenderStyle,
   SurfaceMaterial,
   TextAnnotation,
+  TileGridSize,
   TileMaterial,
   UnitPreset,
   ViewMode,
@@ -48,6 +49,7 @@ export interface ExportSceneState {
   isoQuarter: number;
   floorMat: FloorMaterial;
   tileMat: TileMaterial;
+  tileGridSize?: TileGridSize;
   roomMaterials: Record<string, SurfaceMaterial>;
   customPatches: CustomFloorPatch[];
   furniture: FurnitureItem[];
@@ -85,6 +87,7 @@ export function exportHighResPng(
       unit: state.unit,
       floorMat: state.floorMat,
       tileMat: state.tileMat,
+      tileGridSize: state.tileGridSize,
       roomMaterials: state.roomMaterials,
       customPatches: state.customPatches,
       furniture: state.furniture,
@@ -103,6 +106,7 @@ export function exportHighResPng(
       style,
       floorMat: state.floorMat,
       tileMat: state.tileMat,
+      tileGridSize: state.tileGridSize,
       roomMaterials: state.roomMaterials,
       customPatches: state.customPatches,
       draftPatch: null,

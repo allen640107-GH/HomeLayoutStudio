@@ -1,9 +1,19 @@
 export type RenderStyle = 'studio3d' | 'watercolor';
 export type ViewMode = 'studio3d' | 'watercolor' | 'iso';
 
-export type FloorMaterial = 'oak' | 'walnut' | 'ash' | 'gray_wood' | 'terrazzo';
+export type FloorMaterial =
+  | 'oak'
+  | 'walnut'
+  | 'ash'
+  | 'gray_wood'
+  | 'terrazzo'
+  | 'quartz_polished'
+  | 'stone_marble'
+  | 'stone_travertine'
+  | 'stone_slate';
 export type TileMaterial = 'marble' | 'slate' | 'travertine' | 'hex' | 'white';
 export type SurfaceMaterial = FloorMaterial | TileMaterial;
+export type TileGridSize = 30 | 60 | 90 | 120;
 
 export interface RoomFloorZone {
   id: string;
@@ -92,6 +102,8 @@ export type FurnitureType =
   | 'car'
   | 'dining_set_round'
   | 'dining_set_rect'
+  | 'kitchen_counter'
+  | 'kitchen_island'
   | 'desk'
   | 'coffee_table'
   | 'coffee_table_stone_rect'
@@ -197,6 +209,10 @@ export interface FurnitureItem {
   chairCount?: number;
   /** 通用合理材質（依各類家具物理特性動態開放對應材質） */
   tableMaterial?: TableMaterial;
+  /** 廚具流理台／中島專用：洗碗槽位置 */
+  sinkPos?: 'left' | 'center' | 'right' | 'none';
+  /** 廚具流理台／中島專用：瓦斯爐／IH 爐口數 (0=無, 1=單口, 2=雙口, 3=三口) */
+  stoveBurners?: 0 | 1 | 2 | 3;
 }
 
 export interface CurvedCabinetItem {
@@ -279,6 +295,7 @@ export interface AtelierProjectFile {
   units?: UnitPreset[];
   floorMat: FloorMaterial;
   tileMat: TileMaterial;
+  tileGridSize?: TileGridSize;
   roomMaterials: Record<string, SurfaceMaterial>;
   customPatches: CustomFloorPatch[];
   furniture: FurnitureItem[];

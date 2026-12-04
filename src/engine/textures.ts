@@ -1,4 +1,10 @@
-import type { FloorMaterial, RenderStyle, SurfaceMaterial, TileMaterial } from '../types/plan';
+import type {
+  FloorMaterial,
+  RenderStyle,
+  SurfaceMaterial,
+  TileGridSize,
+  TileMaterial,
+} from '../types/plan';
 
 const woodCache = new Map<string, HTMLCanvasElement>();
 const tileCache = new Map<string, HTMLCanvasElement>();
@@ -9,12 +15,13 @@ const TILE_SET = new Set<string>(['marble', 'slate', 'travertine', 'hex', 'white
 
 export function getSurfaceTextureCanvas(
   material: SurfaceMaterial,
-  style: RenderStyle
+  style: RenderStyle,
+  tileGridSize: TileGridSize = 60
 ): HTMLCanvasElement {
   if (TILE_SET.has(material)) {
-    return getTileTextureCanvas(material as TileMaterial, style);
+    return getTileTextureCanvas(material as TileMaterial, style, tileGridSize);
   }
-  return getFloorTextureCanvas(material as FloorMaterial, style);
+  return getFloorTextureCanvas(material as FloorMaterial, style, tileGridSize);
 }
 
 function getFloorTones(material: FloorMaterial, style: RenderStyle): string[] {
@@ -41,13 +48,91 @@ function getFloorTones(material: FloorMaterial, style: RenderStyle): string[] {
 
 export function getFloorTextureCanvas(
   material: FloorMaterial,
-  style: RenderStyle
+  style: RenderStyle,
+  tileGridSize: TileGridSize = 60
 ): HTMLCanvasElement {
-  const key = `${material}_${style}`;
+  const isGridStone =
+    material === 'quartz_polished' ||
+    material === 'stone_marble' ||
+    material === 'stone_travertine' ||
+    material === 'stone_slate';
+  const key = isGridStone
+    ? `${material}_${style}_${tileGridSize}`
+    : `${material}_${style}`;
   const cached = woodCache.get(key);
   if (cached) return cached;
 
   const c = document.createElement('canvas');
+
+  // 1. Polished Quartz Tile & Stone Slabs (1:1 true cm grid: 30x30 / 60x60 / 90x90 / 120x120!)
+  if (isGridStone) {
+    const sz = tileGridSize;
+    c.width = sz;
+    c.height = sz;
+    const g = c.getContext('2d')!;
+
+    let bg = '#F4F1EC';
+    let veinCol = 'rgba(165, 158, 148, 0.22)';
+    let groutCol = 'rgba(148, 142, 134, 0.36)';
+
+    if (material === 'quartz_polished') {
+      bg = style === 'watercolor' ? '#F5F4F0' : '#F3F1EC';
+      veinCol = 'rgba(200, 196, 188, 0.20)';
+      groutCol = 'rgba(155, 150, 142, 0.38)';
+    } else if (material === 'stone_marble') {
+      bg = style === 'watercolor' ? '#EEF3F5' : '#F2F1EE';
+      veinCol = 'rgba(142, 138, 132, 0.30)';
+      groutCol = 'rgba(150, 146, 140, 0.32)';
+    } else if (material === 'stone_travertine') {
+      bg = style === 'watercolor' ? '#EFE7DA' : '#E7DDD0';
+      veinCol = 'rgba(162, 142, 118, 0.26)';
+      groutCol = 'rgba(140, 126, 108, 0.36)';
+    } else if (material === 'stone_slate') {
+      bg = style === 'watercolor' ? '#DCE0E2' : '#CBC9C4';
+      veinCol = 'rgba(92, 90, 86, 0.22)';
+      groutCol = 'rgba(95, 92, 88, 0.38)';
+    }
+
+    g.fillStyle = bg;
+    g.fillRect(0, 0, sz, sz);
+
+    // Subtle polished gloss diagonal sheen for quartz_polished
+    if (material === 'quartz_polished' && style === 'studio3d') {
+      const gloss = g.createLinearGradient(0, 0, sz, sz);
+      gloss.addColorStop(0, 'rgba(255,255,255,0.45)');
+      gloss.addColorStop(0.5, 'rgba(255,255,255,0.0)');
+      gloss.addColorStop(1, 'rgba(180,175,165,0.12)');
+      g.fillStyle = gloss;
+      g.fillRect(0, 0, sz, sz);
+    }
+
+    // Subtle natural mineral veining
+    g.strokeStyle = veinCol;
+    g.lineWidth = Math.max(0.9, sz * 0.014);
+    g.beginPath();
+    g.moveTo(0, sz * 0.24);
+    g.bezierCurveTo(sz * 0.32, sz * 0.42, sz * 0.65, sz * 0.14, sz, sz * 0.56);
+    g.moveTo(sz * 0.16, sz);
+    g.bezierCurveTo(sz * 0.48, sz * 0.68, sz * 0.72, sz * 0.82, sz, sz * 0.22);
+    g.stroke();
+
+    // Fine bevel highlight inside tile edge
+    if (style === 'studio3d') {
+      g.strokeStyle = 'rgba(255,255,255,0.42)';
+      g.lineWidth = 0.8;
+      g.strokeRect(1, 1, sz - 2, sz - 2);
+    }
+
+    // Crisp true-scale grout line
+    g.strokeStyle = groutCol;
+    g.lineWidth = 0.9;
+    g.strokeRect(0, 0, sz, sz);
+
+    woodCache.set(key, c);
+    return c;
+  }
+
+  // 2. Terrazzo Floor
   if (material === 'terrazzo') {
     c.width = 96;
     c.height = 96;
@@ -55,12 +140,12 @@ export function getFloorTextureCanvas(
     g.fillStyle = style === 'watercolor' ? '#F3EFE7' : '#EDE8DF';
     g.fillRect(0, 0, 96, 96);
     const chips = ['#C8B49A', '#8E9994', '#D7A98C', '#A69D93', '#B8AFA4'];
-    for (let i = 0; i < 42; i++) {
-      const px = (i * 37 + 13) % 90 + 3;
-      const py = (i * 53 + 7) % 90 + 3;
+    for (let i = 0; i < 46; i++) {
+      const px = ((i * 37 + 13) % 90) + 3;
+      const py = ((i * 53 + 7) % 90) + 3;
       const r = (i % 3) + 1.4;
       g.fillStyle = chips[i % chips.length];
-      g.globalAlpha = 0.55;
+      g.globalAlpha = 0.58;
       g.beginPath();
       g.moveTo(px, py - r);
       g.lineTo(px + r * 1.2, py + r * 0.4);
@@ -73,6 +158,7 @@ export function getFloorTextureCanvas(
     return c;
   }
 
+  // 3. Staggered Plank Wood Floors
   c.width = 160;
   c.height = 96;
   const g = c.getContext('2d')!;
@@ -127,18 +213,19 @@ export function getFloorTextureCanvas(
 
 export function getTileTextureCanvas(
   material: TileMaterial,
-  style: RenderStyle
+  style: RenderStyle,
+  tileGridSize: TileGridSize = 60
 ): HTMLCanvasElement {
-  const key = `${material}_${style}`;
+  const key = `${material}_${style}_${tileGridSize}`;
   const cached = tileCache.get(key);
   if (cached) return cached;
 
   const c = document.createElement('canvas');
-  c.width = 80;
-  c.height = 80;
-  const g = c.getContext('2d')!;
 
   if (material === 'hex') {
+    c.width = 80;
+    c.height = 80;
+    const g = c.getContext('2d')!;
     g.fillStyle = style === 'watercolor' ? '#EBF1F2' : '#ECE9E3';
     g.fillRect(0, 0, 80, 80);
     g.strokeStyle = 'rgba(128, 122, 114, 0.36)';
@@ -164,6 +251,11 @@ export function getTileTextureCanvas(
     return c;
   }
 
+  const sz = Math.max(30, tileGridSize);
+  c.width = sz;
+  c.height = sz;
+  const g = c.getContext('2d')!;
+
   let bg = '#F2F0EB';
   if (style === 'watercolor') bg = '#E7F0F3';
   else if (material === 'slate') bg = '#D3D1CC';
@@ -171,7 +263,7 @@ export function getTileTextureCanvas(
   else if (material === 'white') bg = '#FBFBF9';
 
   g.fillStyle = bg;
-  g.fillRect(0, 0, 80, 80);
+  g.fillRect(0, 0, sz, sz);
 
   if (material !== 'white') {
     g.strokeStyle =
@@ -180,19 +272,16 @@ export function getTileTextureCanvas(
         : 'rgba(115,142,158,0.24)';
     g.lineWidth = 1.2;
     g.beginPath();
-    g.moveTo(0, 20);
-    g.bezierCurveTo(22, 34, 46, 12, 80, 42);
-    g.moveTo(10, 80);
-    g.bezierCurveTo(32, 56, 56, 66, 80, 14);
+    g.moveTo(0, sz * 0.25);
+    g.bezierCurveTo(sz * 0.28, sz * 0.42, sz * 0.58, sz * 0.15, sz, sz * 0.52);
+    g.moveTo(sz * 0.12, sz);
+    g.bezierCurveTo(sz * 0.4, sz * 0.7, sz * 0.7, sz * 0.82, sz, sz * 0.18);
     g.stroke();
   }
 
   g.strokeStyle = 'rgba(128,122,114,0.34)';
   g.lineWidth = 0.9;
-  g.strokeRect(0, 0, 40, 40);
-  g.strokeRect(40, 0, 40, 40);
-  g.strokeRect(0, 40, 40, 40);
-  g.strokeRect(40, 40, 40, 40);
+  g.strokeRect(0, 0, sz, sz);
 
   tileCache.set(key, c);
   return c;
