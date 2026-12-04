@@ -1,0 +1,260 @@
+import type { FloorMaterial, RenderStyle, SurfaceMaterial, TileMaterial } from '../types/plan';
+
+const woodCache = new Map<string, HTMLCanvasElement>();
+const tileCache = new Map<string, HTMLCanvasElement>();
+const fabricCache = new Map<string, HTMLCanvasElement>();
+const furnWoodCache = new Map<string, HTMLCanvasElement>();
+
+const TILE_SET = new Set<string>(['marble', 'slate', 'travertine', 'hex', 'white']);
+
+export function getSurfaceTextureCanvas(
+  material: SurfaceMaterial,
+  style: RenderStyle
+): HTMLCanvasElement {
+  if (TILE_SET.has(material)) {
+    return getTileTextureCanvas(material as TileMaterial, style);
+  }
+  return getFloorTextureCanvas(material as FloorMaterial, style);
+}
+
+function getFloorTones(material: FloorMaterial, style: RenderStyle): string[] {
+  if (style === 'watercolor') {
+    if (material === 'walnut') return ['#D8C1A8', '#CEB59A', '#DFCBB4', '#C7AC8F'];
+    if (material === 'ash') return ['#F7F2E8', '#F2EBD9', '#FAF6EE', '#ECE4D3'];
+    if (material === 'gray_wood') return ['#E4E2DD', '#DBD9D3', '#EAE8E4', '#D4D1CB'];
+    return ['#F3E8D6', '#EFE0C9', '#F6EDE0', '#EAD8BE'];
+  }
+  switch (material) {
+    case 'walnut':
+      return ['#B8926E', '#AD8662', '#C19B77', '#A57F5B', '#B48E6A'];
+    case 'ash':
+      return ['#EFE7DA', '#E9DFCF', '#F3ECE0', '#E3D7C5', '#ECE3D4'];
+    case 'gray_wood':
+      return ['#D3CFC9', '#CAC6C0', '#DAD6D0', '#C3BFB9', '#CFCBC5'];
+    case 'terrazzo':
+      return ['#EDE8DF', '#E9E3D9'];
+    case 'oak':
+    default:
+      return ['#E5D2B5', '#DDC7A6', '#EAD9BF', '#D6BE9B', '#E1CCA9'];
+  }
+}
+
+export function getFloorTextureCanvas(
+  material: FloorMaterial,
+  style: RenderStyle
+): HTMLCanvasElement {
+  const key = `${material}_${style}`;
+  const cached = woodCache.get(key);
+  if (cached) return cached;
+
+  const c = document.createElement('canvas');
+  if (material === 'terrazzo') {
+    c.width = 96;
+    c.height = 96;
+    const g = c.getContext('2d')!;
+    g.fillStyle = style === 'watercolor' ? '#F3EFE7' : '#EDE8DF';
+    g.fillRect(0, 0, 96, 96);
+    const chips = ['#C8B49A', '#8E9994', '#D7A98C', '#A69D93', '#B8AFA4'];
+    for (let i = 0; i < 42; i++) {
+      const px = (i * 37 + 13) % 90 + 3;
+      const py = (i * 53 + 7) % 90 + 3;
+      const r = (i % 3) + 1.4;
+      g.fillStyle = chips[i % chips.length];
+      g.globalAlpha = 0.55;
+      g.beginPath();
+      g.moveTo(px, py - r);
+      g.lineTo(px + r * 1.2, py + r * 0.4);
+      g.lineTo(px - r * 0.8, py + r);
+      g.closePath();
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    woodCache.set(key, c);
+    return c;
+  }
+
+  c.width = 160;
+  c.height = 96;
+  const g = c.getContext('2d')!;
+  const tones = getFloorTones(material, style);
+  const rows = 6;
+  const rh = c.height / rows;
+
+  for (let r = 0; r < rows; r++) {
+    const y = r * rh;
+    const split = ((r * 59 + 31) % 130) + 15;
+    const segs = [0, split, c.width];
+    for (let s = 0; s < 2; s++) {
+      const x1 = segs[s];
+      const x2 = segs[s + 1];
+      g.fillStyle = tones[(r * 2 + s) % tones.length];
+      g.fillRect(x1, y, x2 - x1, rh);
+
+      g.strokeStyle =
+        style === 'studio3d'
+          ? 'rgba(95, 65, 35, 0.12)'
+          : 'rgba(110, 86, 62, 0.11)';
+      g.lineWidth = 0.65;
+      for (let k = 2.5; k < rh - 1; k += 3.6) {
+        g.beginPath();
+        g.moveTo(x1, y + k);
+        g.bezierCurveTo(
+          x1 + (x2 - x1) * 0.35,
+          y + k + 0.9,
+          x1 + (x2 - x1) * 0.7,
+          y + k - 0.8,
+          x2,
+          y + k
+        );
+        g.stroke();
+      }
+      if (style === 'studio3d') {
+        g.fillStyle = 'rgba(255,255,255,0.22)';
+        g.fillRect(x1, y + 0.5, x2 - x1, 0.9);
+      }
+      g.strokeStyle =
+        style === 'studio3d'
+          ? 'rgba(98, 72, 44, 0.24)'
+          : 'rgba(118, 96, 72, 0.20)';
+      g.lineWidth = 0.7;
+      g.strokeRect(x1, y, x2 - x1, rh);
+    }
+  }
+
+  woodCache.set(key, c);
+  return c;
+}
+
+export function getTileTextureCanvas(
+  material: TileMaterial,
+  style: RenderStyle
+): HTMLCanvasElement {
+  const key = `${material}_${style}`;
+  const cached = tileCache.get(key);
+  if (cached) return cached;
+
+  const c = document.createElement('canvas');
+  c.width = 80;
+  c.height = 80;
+  const g = c.getContext('2d')!;
+
+  if (material === 'hex') {
+    g.fillStyle = style === 'watercolor' ? '#EBF1F2' : '#ECE9E3';
+    g.fillRect(0, 0, 80, 80);
+    g.strokeStyle = 'rgba(128, 122, 114, 0.36)';
+    g.lineWidth = 0.9;
+    const r = 13;
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 4; col++) {
+        const cx = col * 24 + (row % 2) * 12;
+        const cy = row * 20;
+        g.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI / 3) * i + Math.PI / 6;
+          const px = cx + Math.cos(a) * r;
+          const py = cy + Math.sin(a) * r;
+          if (i === 0) g.moveTo(px, py);
+          else g.lineTo(px, py);
+        }
+        g.closePath();
+        g.stroke();
+      }
+    }
+    tileCache.set(key, c);
+    return c;
+  }
+
+  let bg = '#F2F0EB';
+  if (style === 'watercolor') bg = '#E7F0F3';
+  else if (material === 'slate') bg = '#D3D1CC';
+  else if (material === 'travertine') bg = '#E7DDD0';
+  else if (material === 'white') bg = '#FBFBF9';
+
+  g.fillStyle = bg;
+  g.fillRect(0, 0, 80, 80);
+
+  if (material !== 'white') {
+    g.strokeStyle =
+      style === 'studio3d'
+        ? 'rgba(130,124,116,0.26)'
+        : 'rgba(115,142,158,0.24)';
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(0, 20);
+    g.bezierCurveTo(22, 34, 46, 12, 80, 42);
+    g.moveTo(10, 80);
+    g.bezierCurveTo(32, 56, 56, 66, 80, 14);
+    g.stroke();
+  }
+
+  g.strokeStyle = 'rgba(128,122,114,0.34)';
+  g.lineWidth = 0.9;
+  g.strokeRect(0, 0, 40, 40);
+  g.strokeRect(40, 0, 40, 40);
+  g.strokeRect(0, 40, 40, 40);
+  g.strokeRect(40, 40, 40, 40);
+
+  tileCache.set(key, c);
+  return c;
+}
+
+export function getFabricPattern(
+  ctx: CanvasRenderingContext2D,
+  baseHex: string,
+  shadeHex: string
+): CanvasPattern | null {
+  const key = `${baseHex}_${shadeHex}`;
+  let c = fabricCache.get(key);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = 14;
+    c.height = 14;
+    const g = c.getContext('2d')!;
+    g.fillStyle = baseHex;
+    g.fillRect(0, 0, 14, 14);
+    g.strokeStyle = 'rgba(255,255,255,0.24)';
+    g.lineWidth = 0.7;
+    g.beginPath();
+    g.moveTo(0, 7);
+    g.lineTo(7, 0);
+    g.lineTo(14, 7);
+    g.lineTo(7, 14);
+    g.closePath();
+    g.stroke();
+    g.strokeStyle = shadeHex;
+    g.globalAlpha = 0.22;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(14, 14);
+    g.moveTo(14, 0);
+    g.lineTo(0, 14);
+    g.stroke();
+    fabricCache.set(key, c);
+  }
+  return ctx.createPattern(c, 'repeat');
+}
+
+export function getFurnitureWoodPattern(
+  ctx: CanvasRenderingContext2D,
+  baseHex: string
+): CanvasPattern | null {
+  let c = furnWoodCache.get(baseHex);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = 56;
+    c.height = 28;
+    const g = c.getContext('2d')!;
+    g.fillStyle = baseHex;
+    g.fillRect(0, 0, 56, 28);
+    g.strokeStyle = 'rgba(85, 55, 25, 0.16)';
+    g.lineWidth = 0.8;
+    for (let y = 3; y < 28; y += 4) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.quadraticCurveTo(28, y + 1.2, 56, y - 0.6);
+      g.stroke();
+    }
+    furnWoodCache.set(baseHex, c);
+  }
+  return ctx.createPattern(c, 'repeat');
+}

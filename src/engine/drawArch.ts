@@ -1,0 +1,1200 @@
+import type {
+  ArchColumn,
+  ArchDoor,
+  ArchSlidingDoor,
+  ArchWindow,
+  ClearanceWarning,
+  CurvedCabinetItem,
+  CustomFloorPatch,
+  CustomInkLayer,
+  FloorMaterial,
+  FurnitureItem,
+  Point,
+  RenderStyle,
+  SnapGuide,
+  SurfaceMaterial,
+  TextAnnotation,
+  TextFontFamily,
+  TileMaterial,
+  UnitPreset,
+} from '../types/plan';
+import {
+  drawCurvedCabinet,
+  drawDimensionBadge,
+  drawFurnitureLocal,
+  noShadow,
+  roundRect,
+  setShadow,
+  strokeBevelRect,
+} from './drawFurniture';
+import {
+  getFloorTextureCanvas,
+  getSurfaceTextureCanvas,
+  getTileTextureCanvas,
+} from './textures';
+
+const Z_ORDER = { rug: 0, chair: 1, furniture: 2, table: 3, decor: 4 };
+
+export function drawBevelWall(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  style: RenderStyle
+) {
+  ctx.save();
+  setShadow(
+    ctx,
+    style === 'studio3d' ? 14 : 6,
+    5,
+    7,
+    style === 'studio3d' ? 0.28 : 0.15
+  );
+  ctx.fillStyle = style === 'studio3d' ? '#4C443C' : '#3E3731';
+  roundRect(ctx, x, y, w, h, 2);
+  ctx.fill();
+  noShadow(ctx);
+
+  if (style === 'studio3d' && w > 6 && h > 6) {
+    const pad = 2.4;
+    const cg = ctx.createLinearGradient(x, y, x + w, y + h);
+    cg.addColorStop(0, '#72685E');
+    cg.addColorStop(1, '#585047');
+    ctx.fillStyle = cg;
+    roundRect(ctx, x + pad, y + pad, w - pad * 2, h - pad * 2, 1);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 250, 242, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 1.5, y + h - 1.5);
+    ctx.lineTo(x + 1.5, y + 1.5);
+    ctx.lineTo(x + w - 1.5, y + 1.5);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawRCColumn(
+  ctx: CanvasRenderingContext2D,
+  col: ArchColumn,
+  style: RenderStyle
+) {
+  ctx.save();
+  setShadow(ctx, 10, 4, 5, 0.28);
+  ctx.fillStyle = style === 'studio3d' ? '#36302B' : '#2E2925';
+  ctx.fillRect(col.x, col.y, col.w, col.h);
+  noShadow(ctx);
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(col.x + 4, col.y + col.h - 4);
+  ctx.lineTo(col.x + col.w - 4, col.y + 4);
+  ctx.moveTo(col.x + 4, col.y + 4);
+  ctx.lineTo(col.x + col.w - 4, col.y + col.h - 4);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPipeShaft(ctx: CanvasRenderingContext2D, s: ArchColumn) {
+  ctx.save();
+  ctx.fillStyle = '#E6E1D8';
+  ctx.fillRect(s.x, s.y, s.w, s.h);
+  ctx.strokeStyle = '#5B534B';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(s.x, s.y, s.w, s.h);
+  ctx.beginPath();
+  ctx.moveTo(s.x, s.y);
+  ctx.lineTo(s.x + s.w, s.y + s.h);
+  ctx.moveTo(s.x + s.w, s.y);
+  ctx.lineTo(s.x, s.y + s.h);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCNSWindow(ctx: CanvasRenderingContext2D, win: ArchWindow) {
+  ctx.save();
+  if (win.horiz) {
+    const w = win.x2 - win.x1;
+    const t = win.t;
+    ctx.fillStyle = '#F7F5F0';
+    ctx.fillRect(win.x1, win.y1, w, t);
+    ctx.strokeStyle = '#4C443C';
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(win.x1, win.y1, w, t);
+    ctx.fillStyle = '#5E554D';
+    ctx.fillRect(win.x1, win.y1, 5, t);
+    ctx.fillRect(win.x2 - 5, win.y1, 5, t);
+    ctx.fillStyle = 'rgba(182, 218, 232, 0.45)';
+    ctx.fillRect(win.x1 + 5, win.y1 + 3.5, w - 10, t - 7);
+    ctx.strokeStyle = '#4B6B7A';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(win.x1 + 5, win.y1 + t * 0.36);
+    ctx.lineTo(win.x1 + w * 0.54, win.y1 + t * 0.36);
+    ctx.moveTo(win.x1 + w * 0.46, win.y1 + t * 0.64);
+    ctx.lineTo(win.x2 - 5, win.y1 + t * 0.64);
+    ctx.stroke();
+  } else {
+    const h = win.y2 - win.y1;
+    const t = win.t;
+    ctx.fillStyle = '#F7F5F0';
+    ctx.fillRect(win.x1, win.y1, t, h);
+    ctx.strokeStyle = '#4C443C';
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(win.x1, win.y1, t, h);
+    ctx.fillStyle = '#5E554D';
+    ctx.fillRect(win.x1, win.y1, t, 5);
+    ctx.fillRect(win.x1, win.y2 - 5, t, 5);
+    ctx.fillStyle = 'rgba(182, 218, 232, 0.45)';
+    ctx.fillRect(win.x1 + 3.5, win.y1 + 5, t - 7, h - 10);
+    ctx.strokeStyle = '#4B6B7A';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(win.x1 + t * 0.36, win.y1 + 5);
+    ctx.lineTo(win.x1 + t * 0.36, win.y1 + h * 0.54);
+    ctx.moveTo(win.x1 + t * 0.64, win.y1 + h * 0.46);
+    ctx.lineTo(win.x1 + t * 0.64, win.y2 - 5);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawSlidingDoor(ctx: CanvasRenderingContext2D, sd: ArchSlidingDoor) {
+  ctx.save();
+  ctx.fillStyle = '#F5F2EB';
+  ctx.fillRect(sd.x, sd.y, sd.w, sd.t);
+  ctx.strokeStyle = '#4C443C';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(sd.x, sd.y);
+  ctx.lineTo(sd.x + sd.w, sd.y);
+  ctx.moveTo(sd.x, sd.y + sd.t);
+  ctx.lineTo(sd.x + sd.w, sd.y + sd.t);
+  ctx.stroke();
+  ctx.fillStyle = '#4C443C';
+  ctx.fillRect(sd.x, sd.y, 6, sd.t);
+  ctx.fillRect(sd.x + sd.w - 6, sd.y, 6, sd.t);
+  const pw = sd.w * 0.52;
+  ctx.fillStyle = 'rgba(176, 216, 232, 0.52)';
+  ctx.fillRect(sd.x + 6, sd.y + 2.5, pw, 4.5);
+  ctx.strokeStyle = '#3E5E6E';
+  ctx.lineWidth = 1.3;
+  ctx.strokeRect(sd.x + 6, sd.y + 2.5, pw, 4.5);
+  ctx.fillRect(sd.x + sd.w - 6 - pw, sd.y + 8, pw, 4.5);
+  ctx.strokeRect(sd.x + sd.w - 6 - pw, sd.y + 8, pw, 4.5);
+
+  ctx.strokeStyle = 'rgba(72, 96, 108, 0.55)';
+  ctx.lineWidth = 1.2;
+  const ay = sd.y + sd.t + 10;
+  ctx.beginPath();
+  ctx.moveTo(sd.x + 40, ay);
+  ctx.lineTo(sd.x + 95, ay);
+  ctx.moveTo(sd.x + 87, ay - 4);
+  ctx.lineTo(sd.x + 95, ay);
+  ctx.lineTo(sd.x + 87, ay + 4);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCNSDoor(
+  ctx: CanvasRenderingContext2D,
+  d: ArchDoor,
+  style: RenderStyle
+) {
+  ctx.save();
+  ctx.fillStyle = d.entry ? '#5E4632' : '#7D6650';
+  if (d.jambAxis === 'x') {
+    ctx.fillRect(d.jamb1, d.jambPos, 4, d.wallT);
+    ctx.fillRect(d.jamb2 - 4, d.jambPos, 4, d.wallT);
+  } else {
+    ctx.fillRect(d.jambPos, d.jamb1, d.wallT, 4);
+    ctx.fillRect(d.jambPos, d.jamb2 - 4, d.wallT, 4);
+  }
+  const rad1 = (d.startDeg * Math.PI) / 180;
+  const rad2 = (d.endDeg * Math.PI) / 180;
+  ctx.strokeStyle =
+    style === 'studio3d' ? 'rgba(92, 76, 60, 0.58)' : 'rgba(68, 56, 44, 0.65)';
+  ctx.lineWidth = 1.25;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.arc(d.hx, d.hy, d.w - 4, rad1, rad2, !!d.ccw);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.save();
+  ctx.translate(d.hx, d.hy);
+  ctx.rotate(rad2);
+  setShadow(ctx, 4, 1, 2, 0.22);
+  ctx.fillStyle = d.entry ? '#7B5B3E' : '#C9AA85';
+  roundRect(ctx, 0, -2.5, d.w - 4, 5, 1.5);
+  ctx.fill();
+  noShadow(ctx);
+  ctx.strokeStyle = '#4A3A2C';
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawDimLine(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  text: string,
+  offset: number
+) {
+  ctx.save();
+  const horiz = Math.abs(y2 - y1) < 1;
+  ctx.strokeStyle = '#6C6054';
+  ctx.lineWidth = 1;
+  ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (horiz) {
+    const ly = y1 + offset;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1 + (offset > 0 ? 4 : -4));
+    ctx.lineTo(x1, ly + (offset > 0 ? 6 : -6));
+    ctx.moveTo(x2, y2 + (offset > 0 ? 4 : -4));
+    ctx.lineTo(x2, ly + (offset > 0 ? 6 : -6));
+    ctx.moveTo(x1 - 4, ly);
+    ctx.lineTo(x2 + 4, ly);
+    ctx.moveTo(x1 - 4, ly + 4);
+    ctx.lineTo(x1 + 4, ly - 4);
+    ctx.moveTo(x2 - 4, ly + 4);
+    ctx.lineTo(x2 + 4, ly - 4);
+    ctx.stroke();
+    const mx = (x1 + x2) / 2;
+    const tw = ctx.measureText(text).width + 10;
+    ctx.fillStyle = '#F3EFE7';
+    ctx.fillRect(mx - tw / 2, ly - 8, tw, 16);
+    ctx.fillStyle = '#4A4036';
+    ctx.fillText(text, mx, ly);
+  } else {
+    const lx = x1 + offset;
+    ctx.beginPath();
+    ctx.moveTo(x1 + (offset > 0 ? 4 : -4), y1);
+    ctx.lineTo(lx + (offset > 0 ? 6 : -6), y1);
+    ctx.moveTo(x2 + (offset > 0 ? 4 : -4), y2);
+    ctx.lineTo(lx + (offset > 0 ? 6 : -6), y2);
+    ctx.moveTo(lx, y1 - 4);
+    ctx.lineTo(lx, y2 + 4);
+    ctx.moveTo(lx - 4, y1 + 4);
+    ctx.lineTo(lx + 4, y1 - 4);
+    ctx.moveTo(lx - 4, y2 + 4);
+    ctx.lineTo(lx + 4, y2 - 4);
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(lx, (y1 + y2) / 2);
+    ctx.rotate(-Math.PI / 2);
+    const tw = ctx.measureText(text).width + 10;
+    ctx.fillStyle = '#F3EFE7';
+    ctx.fillRect(-tw / 2, -8, tw, 16);
+    ctx.fillStyle = '#4A4036';
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawWatercolorTree(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  [
+    { x: -r * 0.25, y: -r * 0.2, rad: r * 0.72, c: 'rgba(134, 174, 126, 0.34)' },
+    { x: r * 0.24, y: -r * 0.12, rad: r * 0.66, c: 'rgba(105, 148, 102, 0.32)' },
+    { x: 0, y: r * 0.22, rad: r * 0.68, c: 'rgba(156, 190, 138, 0.30)' },
+  ].forEach((b) => {
+    ctx.fillStyle = b.c;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.rad, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.strokeStyle = 'rgba(68, 92, 64, 0.55)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const rr = r * (0.76 + (i % 3) * 0.08);
+    const px = Math.cos(a) * rr;
+    const py = Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawUnitFixedKitchenBath(
+  ctx: CanvasRenderingContext2D,
+  unitId: string,
+  style: RenderStyle
+) {
+  if (unitId === 'A1') {
+    // Kitchen Counter
+    ctx.save();
+    setShadow(ctx, 10, 3, 5, 0.2);
+    ctx.fillStyle = '#F7F5F0';
+    roundRect(ctx, 78, 602, 212, 61, 3);
+    ctx.fill();
+    noShadow(ctx);
+    strokeBevelRect(ctx, 78, 602, 212, 61, 3, style);
+    ctx.fillStyle = '#DCE2E6';
+    roundRect(ctx, 94, 611, 60, 40, 5);
+    ctx.fill();
+    ctx.strokeStyle = '#89939C';
+    ctx.stroke();
+    ctx.fillStyle = '#2B2F34';
+    roundRect(ctx, 192, 611, 78, 40, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#9BA4AD';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(214, 631, 10, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(248, 631, 12, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Bath Fixtures
+    ctx.save();
+    ctx.fillStyle = 'rgba(182, 218, 232, 0.28)';
+    ctx.fillRect(458, 592, 100, 72);
+    ctx.strokeStyle = '#5D7F8E';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(458, 592);
+    ctx.lineTo(558, 592);
+    ctx.lineTo(558, 664);
+    ctx.stroke();
+    setShadow(ctx, 6, 2, 3, 0.16);
+    ctx.fillStyle = '#F7F5F0';
+    roundRect(ctx, 545, 509, 49, 60, 3);
+    ctx.fill();
+    noShadow(ctx);
+    strokeBevelRect(ctx, 545, 509, 49, 60, 3, style);
+    ctx.fillStyle = '#FFFFFF';
+    roundRect(ctx, 552, 518, 32, 42, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#9E968C';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    setShadow(ctx, 6, 2, 3, 0.18);
+    ctx.fillStyle = '#FFFFFF';
+    roundRect(ctx, 576, 578, 17, 36, 4);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(558, 596, 20, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    noShadow(ctx);
+    ctx.strokeStyle = '#8E8880';
+    ctx.stroke();
+    ctx.restore();
+  } else if (unitId === 'B2') {
+    ctx.save();
+    setShadow(ctx, 10, 3, 5, 0.2);
+    ctx.fillStyle = '#F7F5F0';
+    roundRect(ctx, 82, 632, 245, 61, 3);
+    ctx.fill();
+    noShadow(ctx);
+    strokeBevelRect(ctx, 82, 632, 245, 61, 3, style);
+    ctx.fillStyle = '#DCE2E6';
+    roundRect(ctx, 100, 641, 64, 40, 5);
+    ctx.fill();
+    ctx.strokeStyle = '#89939C';
+    ctx.stroke();
+    ctx.fillStyle = '#2B2F34';
+    roundRect(ctx, 215, 641, 86, 40, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#9BA4AD';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(240, 661, 10, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(276, 661, 12, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.fillStyle = '#FFFFFF';
+    roundRect(ctx, 550, 414, 135, 58, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#8E8880';
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(182, 218, 232, 0.28)';
+    ctx.fillRect(546, 622, 146, 70);
+    ctx.restore();
+  }
+}
+
+export interface Render2DParams {
+  ctx: CanvasRenderingContext2D;
+  canvasW: number;
+  canvasH: number;
+  unit: UnitPreset;
+  style: RenderStyle;
+  floorMat: FloorMaterial;
+  tileMat: TileMaterial;
+  roomMaterials: Record<string, SurfaceMaterial>;
+  customPatches: CustomFloorPatch[];
+  draftPatch: { x: number; y: number; w: number; h: number } | null;
+  furniture: FurnitureItem[];
+  curvedCabinets: CurvedCabinetItem[];
+  textAnnotations: TextAnnotation[];
+  snapGuides: SnapGuide[];
+  selectedId: string | null;
+  showDims: boolean;
+  zoom: number;
+  panX: number;
+  panY: number;
+  customInk: CustomInkLayer | null;
+  inkImageCache: Map<string, HTMLImageElement>;
+  draftPolyline: Point[];
+  measurePts: Point[];
+  calibratePts: Point[];
+  warnings: ClearanceWarning[];
+  showClearance: boolean;
+}
+
+export function getViewportTransform(
+  canvasW: number,
+  canvasH: number,
+  unit: UnitPreset,
+  showDims: boolean,
+  zoom: number,
+  panX: number,
+  panY: number
+) {
+  const padX = showDims ? 95 : 44;
+  const padY = showDims ? 85 : 44;
+  const baseScale = Math.min(
+    (canvasW - padX * 2) / unit.W,
+    (canvasH - padY * 2) / unit.H
+  );
+  const scale = baseScale * zoom;
+  const ox = canvasW / 2 - (unit.W / 2) * scale + panX;
+  const oy = canvasH / 2 - (unit.H / 2) * scale + panY;
+  return { scale, ox, oy };
+}
+
+export function render2DScene(p: Render2DParams) {
+  const {
+    ctx,
+    canvasW,
+    canvasH,
+    unit,
+    style,
+    floorMat,
+    tileMat,
+    roomMaterials,
+    customPatches,
+    draftPatch,
+    furniture,
+    curvedCabinets,
+    textAnnotations,
+    snapGuides,
+    selectedId,
+    showDims,
+    zoom,
+    panX,
+    panY,
+    customInk,
+    inkImageCache,
+    draftPolyline,
+    measurePts,
+    calibratePts,
+    warnings,
+    showClearance,
+  } = p;
+
+  ctx.fillStyle = style === 'studio3d' ? '#F3EFE7' : '#FAF6EE';
+  ctx.fillRect(0, 0, canvasW, canvasH);
+
+  // Subtle architectural dot grid
+  ctx.fillStyle = 'rgba(130, 118, 102, 0.13)';
+  for (let gx = 18; gx < canvasW; gx += 24) {
+    for (let gy = 18; gy < canvasH; gy += 24) {
+      ctx.fillRect(gx, gy, 1.2, 1.2);
+    }
+  }
+
+  const { scale, ox, oy } = getViewportTransform(
+    canvasW,
+    canvasH,
+    unit,
+    showDims,
+    zoom,
+    panX,
+    panY
+  );
+
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.scale(scale, scale);
+
+  const woodCanvas = getFloorTextureCanvas(floorMat, style);
+  const tileCanvas = getTileTextureCanvas(tileMat, style);
+  const woodPat = ctx.createPattern(woodCanvas, 'repeat')!;
+
+  if (unit.id !== 'CUSTOM') {
+    if (style === 'watercolor') {
+      drawWatercolorTree(ctx, 25, 40, 44);
+      drawWatercolorTree(ctx, unit.W - 22, 65, 48);
+      drawWatercolorTree(ctx, unit.W - 18, unit.H - 45, 42);
+    }
+
+    setShadow(ctx, 32, 0, 16, 0.16);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(
+      unit.interior.x + 5,
+      unit.interior.y + 5,
+      unit.interior.w - 10,
+      unit.interior.h - 10
+    );
+    noShadow(ctx);
+
+    ctx.fillStyle = woodPat;
+    ctx.fillRect(
+      unit.interior.x + 8,
+      unit.interior.y + 8,
+      unit.interior.w - 16,
+      unit.interior.h - 16
+    );
+    if (unit.balcony) {
+      ctx.fillStyle = style === 'studio3d' ? '#D6C4A8' : '#E5D8C3';
+      ctx.fillRect(
+        unit.balcony.x + 8,
+        unit.balcony.y + 8,
+        unit.balcony.w - 16,
+        unit.balcony.h - 4
+      );
+    }
+
+    // Per-room individual floor/tile/stone materials!
+    unit.roomZones.forEach((rz) => {
+      const overrideMat = roomMaterials[rz.id];
+      const mat: SurfaceMaterial =
+        overrideMat ||
+        (rz.defaultMaterial === 'marble' ||
+        rz.defaultMaterial === 'slate' ||
+        rz.defaultMaterial === 'travertine'
+          ? tileMat
+          : floorMat);
+      const tex = getSurfaceTextureCanvas(mat, style);
+      ctx.fillStyle = ctx.createPattern(tex, 'repeat')!;
+      ctx.fillRect(rz.x, rz.y, rz.w, rz.h);
+    });
+
+    // User-drawn custom floor material patches (e.g. entry hex-tile zone, marble island zone)
+    customPatches.forEach((patch) => {
+      const tex = getSurfaceTextureCanvas(patch.material, style);
+      ctx.save();
+      ctx.fillStyle = ctx.createPattern(tex, 'repeat')!;
+      ctx.fillRect(patch.x, patch.y, patch.w, patch.h);
+      ctx.strokeStyle =
+        patch.id === selectedId
+          ? '#1E82A0'
+          : 'rgba(108, 92, 74, 0.35)';
+      ctx.lineWidth = patch.id === selectedId ? 2 : 1;
+      ctx.strokeRect(patch.x, patch.y, patch.w, patch.h);
+      ctx.restore();
+    });
+
+    if (draftPatch) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(30, 130, 160, 0.16)';
+      ctx.fillRect(draftPatch.x, draftPatch.y, draftPatch.w, draftPatch.h);
+      ctx.strokeStyle = '#1E82A0';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(draftPatch.x, draftPatch.y, draftPatch.w, draftPatch.h);
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // Wall AO shadows cast onto floor
+    ctx.fillStyle =
+      style === 'studio3d'
+        ? 'rgba(48, 36, 24, 0.14)'
+        : 'rgba(72, 60, 48, 0.09)';
+    ctx.fillRect(unit.interior.x + 15, unit.interior.y + 15, unit.interior.w - 30, 14);
+    ctx.fillRect(unit.interior.x + 15, unit.interior.y + 15, 14, unit.interior.h - 30);
+
+    // Room labels
+    ctx.fillStyle = 'rgba(72, 60, 48, 0.56)';
+    ctx.textAlign = 'center';
+    unit.labels.forEach((lb) => {
+      ctx.font = lb.small
+        ? '600 12px "Noto Sans TC", sans-serif'
+        : '700 15px "Noto Sans TC", sans-serif';
+      ctx.fillText(lb.name, lb.x, lb.y);
+      ctx.font = '500 11px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+      ctx.fillText(lb.ping, lb.x, lb.y + 16);
+    });
+    ctx.textAlign = 'left';
+
+    drawUnitFixedKitchenBath(ctx, unit.id, style);
+  } else {
+    // CUSTOM INK LAYER WORKSPACE: Paper sheet + Magic Zone Masked Floors + Transparent Extracted Ink!
+    setShadow(ctx, 24, 0, 12, 0.12);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, unit.W, unit.H);
+    noShadow(ctx);
+
+    if (customInk) {
+      const iwCm = customInk.naturalWidth / customInk.pxPerCm;
+      const ihCm = customInk.naturalHeight / customInk.pxPerCm;
+
+      // 1. Magic-Wand Floor/Tile Zone Masks (editable material layers!)
+      customInk.zoneMasks.forEach((zm) => {
+        const maskImg = inkImageCache.get(zm.maskDataUrl);
+        if (!maskImg) return;
+        const off = document.createElement('canvas');
+        off.width = maskImg.naturalWidth;
+        off.height = maskImg.naturalHeight;
+        const og = off.getContext('2d')!;
+        og.drawImage(maskImg, 0, 0);
+        og.globalCompositeOperation = 'source-in';
+        og.fillStyle =
+          zm.surface === 'wood'
+            ? og.createPattern(woodCanvas, 'repeat')!
+            : og.createPattern(tileCanvas, 'repeat')!;
+        og.fillRect(0, 0, off.width, off.height);
+        ctx.drawImage(off, customInk.offsetX, customInk.offsetY, iwCm, ihCm);
+      });
+
+      // 2. Transparent Extracted Ink Line Layer above floor materials!
+      const inkImg = inkImageCache.get(customInk.transparentInkDataUrl);
+      if (inkImg) {
+        ctx.save();
+        ctx.globalAlpha = customInk.opacity;
+        ctx.drawImage(inkImg, customInk.offsetX, customInk.offsetY, iwCm, ihCm);
+        ctx.restore();
+      }
+    } else {
+      // Friendly placeholder prompt
+      ctx.fillStyle = '#8C7E70';
+      ctx.textAlign = 'center';
+      ctx.font = '700 20px "Noto Sans TC", sans-serif';
+      ctx.fillText('點左側「上傳墨線圖」匯入建商／客戶黑白平面圖', unit.W / 2, unit.H / 2 - 14);
+      ctx.font = '500 13px "Noto Sans TC", sans-serif';
+      ctx.fillText(
+        '系統會自動去白底轉透明墨線層，並可用「魔術棒」一鍵點房間填入木地板與磁磚！',
+        unit.W / 2,
+        unit.H / 2 + 18
+      );
+      ctx.textAlign = 'left';
+    }
+  }
+
+  // Curved Cabinets
+  curvedCabinets.forEach((cab) =>
+    drawCurvedCabinet(ctx, cab, style, cab.id === selectedId)
+  );
+
+  // Furniture sorted by Z-layer (rug -> chair -> furniture -> table -> decor)
+  // Chairs naturally tuck UNDER tables!
+  const sortedFurn = [...furniture].sort(
+    (a, b) => Z_ORDER[a.zLayer] - Z_ORDER[b.zLayer]
+  );
+
+  sortedFurn.forEach((item) => {
+    ctx.save();
+    ctx.translate(item.x, item.y);
+    ctx.rotate((item.rotation * Math.PI) / 180);
+    drawFurnitureLocal(ctx, item, style, true);
+
+    if (item.id === selectedId) {
+      ctx.strokeStyle = '#1E82A0';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      roundRect(
+        ctx,
+        -item.width / 2 - 5,
+        -item.depth / 2 - 5,
+        item.width + 10,
+        item.depth + 10,
+        8
+      );
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+
+    if (item.id === selectedId) {
+      drawDimensionBadge(
+        ctx,
+        item.x,
+        item.y - Math.max(item.width, item.depth) / 2 - 18,
+        `${Math.round(item.width)} × ${Math.round(item.depth)} cm`
+      );
+    }
+  });
+
+  // Architectural Walls, Columns, Shafts, Windows & Doors
+  unit.walls.forEach((w) => drawBevelWall(ctx, w.x, w.y, w.w, w.h, style));
+  unit.columns.forEach((c) => drawRCColumn(ctx, c, style));
+  unit.shafts.forEach((s) => drawPipeShaft(ctx, s));
+  if (unit.slidingDoor) drawSlidingDoor(ctx, unit.slidingDoor);
+  unit.windows.forEach((win) => drawCNSWindow(ctx, win));
+  unit.doors.forEach((d) => drawCNSDoor(ctx, d, style));
+
+  if (showDims) {
+    unit.dims.forEach(([x1, y1, x2, y2, txt, off]) =>
+      drawDimLine(ctx, x1, y1, x2, y2, txt, off)
+    );
+  }
+
+  // Wall Auto-Snap Visual Guide Lines
+  if (snapGuides.length > 0) {
+    ctx.save();
+    ctx.strokeStyle = '#10A37F';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    snapGuides.forEach((g) => {
+      ctx.beginPath();
+      if (g.axis === 'x') {
+        ctx.moveTo(g.pos, g.from);
+        ctx.lineTo(g.pos, g.to);
+      } else {
+        ctx.moveTo(g.from, g.pos);
+        ctx.lineTo(g.to, g.pos);
+      }
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // User Text Annotations (Fine Gothic / Noto Sans TC 300 default + boldable + selectable font)
+  const resolveFontCss = (ff: TextFontFamily) => {
+    switch (ff) {
+      case 'noto_serif':
+        return '"Noto Serif TC", Georgia, serif';
+      case 'rounded':
+        return '"Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif';
+      case 'mono':
+        return '"Plus Jakarta Sans", ui-monospace, "Noto Sans TC", monospace';
+      case 'noto_sans':
+      default:
+        return '"Noto Sans TC", "PingFang TC", sans-serif';
+    }
+  };
+
+  textAnnotations.forEach((ta) => {
+    ctx.save();
+    ctx.font = `${ta.fontWeight} ${ta.fontSize}px ${resolveFontCss(ta.fontFamily)}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const lines = ta.text.split('\n');
+    const lineH = ta.fontSize * 1.32;
+    const maxW = Math.max(...lines.map((l) => ctx.measureText(l).width), 28);
+    const totalH = lines.length * lineH;
+
+    // Subtle soft paper halo so thin gothic text remains super crisp over wood/tile textures
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(250, 248, 244, 0.88)';
+    lines.forEach((line, idx) => {
+      const ly = ta.y - totalH / 2 + lineH * (idx + 0.5);
+      ctx.strokeText(line, ta.x, ly);
+      ctx.fillStyle = ta.color;
+      ctx.fillText(line, ta.x, ly);
+    });
+
+    if (ta.id === selectedId) {
+      ctx.strokeStyle = '#1E82A0';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 3]);
+      roundRect(
+        ctx,
+        ta.x - maxW / 2 - 10,
+        ta.y - totalH / 2 - 6,
+        maxW + 20,
+        totalH + 12,
+        6
+      );
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  });
+
+  // Draft Curved Cabinet Polyline preview
+  if (draftPolyline.length > 0) {
+    ctx.save();
+    ctx.strokeStyle = '#1E82A0';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(draftPolyline[0].x, draftPolyline[0].y);
+    for (let i = 1; i < draftPolyline.length; i++) {
+      ctx.lineTo(draftPolyline[i].x, draftPolyline[i].y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    draftPolyline.forEach((pt) => {
+      ctx.fillStyle = '#1E82A0';
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  // Measure Line
+  if (measurePts.length === 2) {
+    const [a, b] = measurePts;
+    ctx.save();
+    ctx.strokeStyle = '#C95B2B';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    [a, b].forEach((pt) => {
+      ctx.fillStyle = '#C95B2B';
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    const dist = Math.round(Math.hypot(b.x - a.x, b.y - a.y));
+    drawDimensionBadge(
+      ctx,
+      (a.x + b.x) / 2,
+      (a.y + b.y) / 2 - 14,
+      `實測 ${dist} cm`,
+      '#C95B2B'
+    );
+    ctx.restore();
+  }
+
+  // Calibration Points
+  if (calibratePts.length > 0) {
+    ctx.save();
+    ctx.strokeStyle = '#B84A24';
+    ctx.lineWidth = 2.5;
+    if (calibratePts.length === 2) {
+      ctx.beginPath();
+      ctx.moveTo(calibratePts[0].x, calibratePts[0].y);
+      ctx.lineTo(calibratePts[1].x, calibratePts[1].y);
+      ctx.stroke();
+    }
+    calibratePts.forEach((pt, idx) => {
+      ctx.fillStyle = '#B84A24';
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      drawDimensionBadge(ctx, pt.x, pt.y - 16, `校準點 ${idx + 1}`, '#B84A24');
+    });
+    ctx.restore();
+  }
+
+  // Smart Clearance Warnings (< 60cm)
+  if (showClearance && warnings.length > 0) {
+    warnings.forEach((w) => {
+      ctx.save();
+      ctx.strokeStyle = '#D96B27';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(w.x1, w.y1);
+      ctx.lineTo(w.x2, w.y2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawDimensionBadge(
+        ctx,
+        (w.x1 + w.x2) / 2,
+        (w.y1 + w.y2) / 2,
+        `⚠ ${w.distanceCm} cm`,
+        '#D96B27'
+      );
+      ctx.restore();
+    });
+  }
+
+  ctx.restore();
+}
+
+/**
+ * 2.5D 貼圖模型屋渲染引擎：
+ * 地坪投影真實木地板／磁磚材質，所有動態擺放的家具頂面皆投影高精度平面圖塊！
+ */
+export function renderIsoScene(params: {
+  ctx: CanvasRenderingContext2D;
+  canvasW: number;
+  canvasH: number;
+  unit: UnitPreset;
+  floorMat: FloorMaterial;
+  tileMat: TileMaterial;
+  roomMaterials: Record<string, SurfaceMaterial>;
+  customPatches: CustomFloorPatch[];
+  furniture: FurnitureItem[];
+  isoQuarter: number;
+  zoom: number;
+  panX: number;
+  panY: number;
+}) {
+  const {
+    ctx,
+    canvasW,
+    canvasH,
+    unit,
+    floorMat,
+    tileMat,
+    roomMaterials,
+    customPatches,
+    furniture,
+    isoQuarter,
+    zoom,
+    panX,
+    panY,
+  } = params;
+
+  ctx.fillStyle = '#EAE5DC';
+  ctx.fillRect(0, 0, canvasW, canvasH);
+
+  const cx = canvasW / 2 + panX;
+  const cy = canvasH / 2 + 20 + panY;
+  const baseS = Math.min(canvasW / (unit.W * 1.28), canvasH / (unit.H * 0.98)) * 0.92;
+  const s = baseS * zoom;
+
+  const midX = unit.W / 2;
+  const midY = unit.H / 2;
+
+  function rotPt(x: number, y: number): [number, number] {
+    const nx = x - midX;
+    const ny = y - midY;
+    if (isoQuarter === 0) return [nx, ny];
+    if (isoQuarter === 1) return [-ny, nx];
+    if (isoQuarter === 2) return [-nx, -ny];
+    return [ny, -nx];
+  }
+
+  function iso(x: number, y: number, z = 0): [number, number] {
+    const [rx, ry] = rotPt(x, y);
+    return [(rx - ry) * 0.866 * s + cx, (rx + ry) * 0.44 * s - z * s + cy];
+  }
+
+  function applyTopTransform(
+    x: number,
+    y: number,
+    w: number,
+    d: number,
+    z: number
+  ) {
+    const p0 = iso(x, y, z);
+    const px = iso(x + w, y, z);
+    const py = iso(x, y + d, z);
+    ctx.transform(
+      (px[0] - p0[0]) / w,
+      (px[1] - p0[1]) / w,
+      (py[0] - p0[0]) / d,
+      (py[1] - p0[1]) / d,
+      p0[0],
+      p0[1]
+    );
+  }
+
+  function drawBox(
+    x: number,
+    y: number,
+    w: number,
+    d: number,
+    h: number,
+    topCol: string,
+    leftCol: string,
+    rightCol: string,
+    topFn?: (g: CanvasRenderingContext2D, bw: number, bd: number) => void
+  ) {
+    const p0 = iso(x, y, 0);
+    const p1 = iso(x + w, y, 0);
+    const p2 = iso(x + w, y + d, 0);
+    const p3 = iso(x, y + d, 0);
+    const t0 = iso(x, y, h);
+    const t1 = iso(x + w, y, h);
+    const t2 = iso(x + w, y + d, h);
+    const t3 = iso(x, y + d, h);
+
+    const faces = [
+      { pts: [p0, p1, t1, t0], col: leftCol, depth: (p0[1] + p1[1]) / 2 },
+      { pts: [p1, p2, t2, t1], col: rightCol, depth: (p1[1] + p2[1]) / 2 },
+      { pts: [p2, p3, t3, t2], col: leftCol, depth: (p2[1] + p3[1]) / 2 },
+      { pts: [p3, p0, t0, t3], col: rightCol, depth: (p3[1] + p0[1]) / 2 },
+    ].sort((a, b) => a.depth - b.depth);
+
+    faces.slice(2).forEach((f) => {
+      ctx.beginPath();
+      ctx.moveTo(f.pts[0][0], f.pts[0][1]);
+      for (let i = 1; i < 4; i++) ctx.lineTo(f.pts[i][0], f.pts[i][1]);
+      ctx.closePath();
+      ctx.fillStyle = f.col;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(55, 42, 28, 0.20)';
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    });
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(t0[0], t0[1]);
+    ctx.lineTo(t1[0], t1[1]);
+    ctx.lineTo(t2[0], t2[1]);
+    ctx.lineTo(t3[0], t3[1]);
+    ctx.closePath();
+    ctx.fillStyle = topCol;
+    ctx.fill();
+    if (topFn) {
+      ctx.save();
+      ctx.clip();
+      applyTopTransform(x, y, w, d, h);
+      topFn(ctx, w, d);
+      ctx.restore();
+    }
+    ctx.strokeStyle = 'rgba(55, 42, 28, 0.24)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const woodTex = getFloorTextureCanvas(floorMat, 'studio3d');
+
+  // 1. Floor slab with projected wood + tile + rugs!
+  const rugs = furniture.filter((f) => f.zLayer === 'rug');
+  drawBox(
+    unit.interior.x,
+    unit.interior.y,
+    unit.interior.w,
+    unit.interior.h,
+    14,
+    '#E5D2B5',
+    '#C2AF95',
+    '#AE9B81',
+    (g, w, d) => {
+      g.fillStyle = g.createPattern(woodTex, 'repeat')!;
+      g.fillRect(0, 0, w, d);
+      unit.roomZones.forEach((rz) => {
+        if (rz.y < unit.interior.y) return;
+        const overrideMat = roomMaterials[rz.id];
+        const mat: SurfaceMaterial =
+          overrideMat ||
+          (rz.defaultMaterial === 'marble' ||
+          rz.defaultMaterial === 'slate' ||
+          rz.defaultMaterial === 'travertine'
+            ? tileMat
+            : floorMat);
+        const tex = getSurfaceTextureCanvas(mat, 'studio3d');
+        g.fillStyle = g.createPattern(tex, 'repeat')!;
+        g.fillRect(rz.x - unit.interior.x, rz.y - unit.interior.y, rz.w, rz.h);
+      });
+      customPatches.forEach((patch) => {
+        const tex = getSurfaceTextureCanvas(patch.material, 'studio3d');
+        g.fillStyle = g.createPattern(tex, 'repeat')!;
+        g.fillRect(
+          patch.x - unit.interior.x,
+          patch.y - unit.interior.y,
+          patch.w,
+          patch.h
+        );
+      });
+      rugs.forEach((r) => {
+        g.save();
+        g.translate(r.x - unit.interior.x, r.y - unit.interior.y);
+        g.rotate((r.rotation * Math.PI) / 180);
+        drawFurnitureLocal(g, r, 'studio3d', false);
+        g.restore();
+      });
+    }
+  );
+
+  if (unit.balcony) {
+    drawBox(
+      unit.balcony.x,
+      unit.balcony.y,
+      unit.balcony.w,
+      unit.balcony.h,
+      12,
+      '#D6C4A8',
+      '#B8A58B',
+      '#A59277'
+    );
+  }
+
+  type IsoBlock = {
+    x: number;
+    y: number;
+    w: number;
+    d: number;
+    h: number;
+    t: string;
+    l: string;
+    r: string;
+    topFn?: (g: CanvasRenderingContext2D, bw: number, bd: number) => void;
+  };
+
+  const furnBlocks: IsoBlock[] = furniture
+    .filter((f) => f.zLayer !== 'rug')
+    .map((f) => {
+      const isRot90 = Math.abs(Math.sin((f.rotation * Math.PI) / 180)) > 0.7;
+      const bw = isRot90 ? f.depth : f.width;
+      const bd = isRot90 ? f.width : f.depth;
+      return {
+        x: f.x - bw / 2,
+        y: f.y - bd / 2,
+        w: bw,
+        d: bd,
+        h: f.height3d || 24,
+        t: f.color,
+        l: f.shadeColor,
+        r: '#948370',
+        topFn: (g, boxW, boxD) => {
+          g.save();
+          g.translate(boxW / 2, boxD / 2);
+          g.rotate((f.rotation * Math.PI) / 180);
+          drawFurnitureLocal(g, f, 'studio3d', false);
+          g.restore();
+        },
+      };
+    });
+
+  const allBlocks: IsoBlock[] = [
+    ...unit.walls.map((w) => ({
+      x: w.x,
+      y: w.y,
+      w: w.w,
+      d: w.h,
+      h: w.h3d,
+      t: '#F5F1E9',
+      l: '#DCD4C7',
+      r: '#C7BDB0',
+    })),
+    ...unit.columns.map((c) => ({
+      x: c.x,
+      y: c.y,
+      w: c.w,
+      d: c.h,
+      h: 74,
+      t: '#5E564E',
+      l: '#4C453E',
+      r: '#3E3832',
+    })),
+    ...furnBlocks,
+  ];
+
+  allBlocks
+    .map((b) => ({ ...b, depth: iso(b.x + b.w / 2, b.y + b.d / 2, 0)[1] }))
+    .sort((a, b) => a.depth - b.depth)
+    .forEach((b) => drawBox(b.x, b.y, b.w, b.d, b.h, b.t, b.l, b.r, b.topFn));
+}

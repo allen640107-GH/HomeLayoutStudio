@@ -1,0 +1,1083 @@
+import type { CurvedCabinetItem, FurnitureItem, RenderStyle } from '../types/plan';
+import { getFabricPattern, getFurnitureWoodPattern } from './textures';
+
+export function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+export function setShadow(
+  ctx: CanvasRenderingContext2D,
+  blur: number,
+  ox: number,
+  oy: number,
+  alpha = 0.26
+) {
+  ctx.shadowColor = `rgba(42, 31, 20, ${alpha})`;
+  ctx.shadowBlur = blur;
+  ctx.shadowOffsetX = ox;
+  ctx.shadowOffsetY = oy;
+}
+
+export function noShadow(ctx: CanvasRenderingContext2D) {
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 0;
+}
+
+export function strokeBevelRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  style: RenderStyle
+) {
+  if (style === 'watercolor') {
+    ctx.strokeStyle = '#3C322A';
+    ctx.lineWidth = 1.6;
+    roundRect(ctx, x, y, w, h, r);
+    ctx.stroke();
+    return;
+  }
+  ctx.strokeStyle = 'rgba(72, 54, 36, 0.46)';
+  ctx.lineWidth = 1.2;
+  roundRect(ctx, x, y, w, h, r);
+  ctx.stroke();
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 252, 245, 0.65)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y + 1.5);
+  ctx.lineTo(x + w - r, y + 1.5);
+  ctx.moveTo(x + 1.5, y + h - r);
+  ctx.lineTo(x + 1.5, y + r);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(58, 42, 26, 0.26)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y + h - 1.5);
+  ctx.lineTo(x + w - r, y + h - 1.5);
+  ctx.moveTo(x + w - 1.5, y + r);
+  ctx.lineTo(x + w - 1.5, y + h - r);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * 在物件本地座標 (-w/2..-h/2 到 +w/2..+h/2) 中繪製高精細家具（同時支援 2D、縮圖、以及 2.5D 頂面投影！）
+ */
+export function drawFurnitureLocal(
+  ctx: CanvasRenderingContext2D,
+  item: Pick<
+    FurnitureItem,
+    'type' | 'width' | 'depth' | 'color' | 'shadeColor' | 'flipX' | 'flipY'
+  >,
+  style: RenderStyle,
+  withShadow = true
+) {
+  const w = item.width;
+  const h = item.depth;
+  const x = -w / 2;
+  const y = -h / 2;
+  const col = item.color;
+  const shade = item.shadeColor;
+
+  ctx.save();
+  ctx.scale(item.flipX ? -1 : 1, item.flipY ? -1 : 1);
+
+  switch (item.type) {
+    case 'bed_double':
+    case 'bed_single': {
+      const single = item.type === 'bed_single';
+      if (withShadow)
+        setShadow(
+          ctx,
+          style === 'studio3d' ? 18 : 7,
+          6,
+          9,
+          style === 'studio3d' ? 0.28 : 0.15
+        );
+      ctx.fillStyle = getFurnitureWoodPattern(ctx, '#C69F74') || '#C69F74';
+      roundRect(ctx, x, y, w, h, 8);
+      ctx.fill();
+      noShadow(ctx);
+
+      const hbH = Math.min(18, h * 0.1);
+      const hbG = ctx.createLinearGradient(0, y, 0, y + hbH);
+      hbG.addColorStop(0, '#C8A57E');
+      hbG.addColorStop(1, '#9E7B54');
+      ctx.fillStyle = hbG;
+      roundRect(ctx, x, y, w, hbH, 6);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(72, 52, 32, 0.42)';
+      const tufts = single ? 3 : 5;
+      for (let i = 1; i <= tufts; i++) {
+        ctx.beginPath();
+        ctx.arc(x + (w / (tufts + 1)) * i, y + hbH / 2, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      strokeBevelRect(ctx, x, y, w, hbH, 6, style);
+
+      // Fitted sheet
+      ctx.fillStyle = '#FAF8F4';
+      roundRect(ctx, x + 5, y + hbH, w - 10, h - hbH - 5, 5);
+      ctx.fill();
+
+      // Parameterized fabric duvet (ONLY duvet changes color, pillows stay white!)
+      ctx.save();
+      roundRect(ctx, x + 4, y + h * 0.34, w - 8, h * 0.63, 6);
+      ctx.clip();
+      ctx.fillStyle = getFabricPattern(ctx, col, shade) || col;
+      ctx.fillRect(x + 4, y + h * 0.34, w - 8, h * 0.63);
+      const lg = ctx.createLinearGradient(x, y + h * 0.34, x + w, y + h);
+      lg.addColorStop(0, 'rgba(255,255,255,0.32)');
+      lg.addColorStop(0.5, 'rgba(255,255,255,0)');
+      lg.addColorStop(1, 'rgba(40,26,14,0.24)');
+      ctx.fillStyle = lg;
+      ctx.fillRect(x + 4, y + h * 0.34, w - 8, h * 0.63);
+
+      ctx.strokeStyle = 'rgba(45, 30, 18, 0.20)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(x + 12, y + h * 0.5);
+      ctx.bezierCurveTo(
+        x + w * 0.35,
+        y + h * 0.56,
+        x + w * 0.68,
+        y + h * 0.46,
+        x + w - 12,
+        y + h * 0.53
+      );
+      ctx.moveTo(x + 14, y + h * 0.69);
+      ctx.bezierCurveTo(
+        x + w * 0.42,
+        y + h * 0.63,
+        x + w * 0.72,
+        y + h * 0.74,
+        x + w - 14,
+        y + h * 0.68
+      );
+      ctx.stroke();
+      ctx.restore();
+
+      // Folded cuff
+      setShadow(ctx, 5, 0, 3, 0.16);
+      ctx.fillStyle = '#F7F3EC';
+      roundRect(ctx, x + 4, y + h * 0.29, w - 8, 14, 4);
+      ctx.fill();
+      noShadow(ctx);
+
+      // Bed runner
+      ctx.fillStyle = shade;
+      roundRect(ctx, x + 4, y + h * 0.8, w - 8, h * 0.13, 3);
+      ctx.fill();
+
+      // Plush white pillows + front accent cushions
+      const pCount = single ? 1 : 2;
+      const pw = (w - (pCount + 1) * 10) / pCount;
+      for (let i = 0; i < pCount; i++) {
+        const px = x + 10 + i * (pw + 10);
+        setShadow(ctx, 7, 2, 4, 0.22);
+        const pg = ctx.createRadialGradient(
+          px + pw * 0.35,
+          y + hbH + 14,
+          3,
+          px + pw * 0.5,
+          y + hbH + 18,
+          pw * 0.7
+        );
+        pg.addColorStop(0, '#FFFFFF');
+        pg.addColorStop(0.75, '#F2EEE7');
+        pg.addColorStop(1, '#DBD4C8');
+        ctx.fillStyle = pg;
+        roundRect(ctx, px, y + hbH + 5, pw, Math.min(28, h * 0.16), 8);
+        ctx.fill();
+        noShadow(ctx);
+        ctx.strokeStyle = 'rgba(130,118,104,0.34)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        setShadow(ctx, 4, 1, 2, 0.18);
+        ctx.fillStyle = shade;
+        roundRect(
+          ctx,
+          px + pw * 0.16,
+          y + hbH + 19,
+          pw * 0.68,
+          Math.min(14, h * 0.08),
+          6
+        );
+        ctx.fill();
+        noShadow(ctx);
+      }
+      strokeBevelRect(ctx, x, y, w, h, 8, style);
+      break;
+    }
+
+    case 'nightstand': {
+      if (withShadow) setShadow(ctx, 10, 4, 6, 0.24);
+      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      roundRect(ctx, x, y, w, h, 5);
+      ctx.fill();
+      noShadow(ctx);
+      strokeBevelRect(ctx, x, y, w, h, 5, style);
+
+      // Warm bedside lamp glow
+      const glow = ctx.createRadialGradient(0, -2, 2, 0, -2, Math.max(w, h) * 0.72);
+      glow.addColorStop(0, 'rgba(255, 224, 150, 0.55)');
+      glow.addColorStop(1, 'rgba(255, 224, 150, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, -2, Math.max(w, h) * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+
+      setShadow(ctx, 5, 1, 2, 0.2);
+      ctx.fillStyle = '#FDF7EB';
+      ctx.beginPath();
+      ctx.arc(0, -2, Math.min(w, h) * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      noShadow(ctx);
+      ctx.strokeStyle = '#C9A878';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.fillStyle = '#D4AF37';
+      ctx.beginPath();
+      ctx.arc(0, -2, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'sofa_l': {
+      if (withShadow)
+        setShadow(
+          ctx,
+          style === 'studio3d' ? 18 : 7,
+          6,
+          9,
+          style === 'studio3d' ? 0.28 : 0.16
+        );
+      ctx.fillStyle = getFabricPattern(ctx, col, shade) || col;
+      roundRect(ctx, x, y, w, h * 0.54, 10);
+      ctx.fill();
+      roundRect(ctx, x + w * 0.6, y, w * 0.4, h, 10);
+      ctx.fill();
+      noShadow(ctx);
+
+      const cushions = [
+        [x + 16, y + 19, w * 0.28, h * 0.54 - 23],
+        [x + 16 + w * 0.28, y + 19, w * 0.28, h * 0.54 - 23],
+        [x + w * 0.61, y + 19, w * 0.39 - 18, h - 23],
+      ];
+      cushions.forEach(([cx, cy, cw, ch]) => {
+        const cg = ctx.createRadialGradient(
+          cx + cw * 0.35,
+          cy + ch * 0.35,
+          4,
+          cx + cw * 0.5,
+          cy + ch * 0.5,
+          Math.max(cw, ch) * 0.75
+        );
+        cg.addColorStop(0, 'rgba(255,255,255,0.28)');
+        cg.addColorStop(1, 'rgba(72,54,36,0.14)');
+        ctx.fillStyle = cg;
+        roundRect(ctx, cx, cy, cw, ch, 6);
+        ctx.fill();
+        strokeBevelRect(ctx, cx, cy, cw, ch, 6, style);
+      });
+
+      setShadow(ctx, 5, 1, 3, 0.2);
+      ctx.fillStyle = shade;
+      roundRect(ctx, x + 2, y + 2, w - 4, 17, 7);
+      ctx.fill();
+      roundRect(ctx, x + 2, y + 2, 15, h * 0.54 - 4, 7);
+      ctx.fill();
+      roundRect(ctx, x + w - 17, y + 2, 15, h - 4, 7);
+      ctx.fill();
+      noShadow(ctx);
+
+      [
+        { px: x + 34, py: y + 28, rot: -0.22, pcol: '#B68A65' },
+        { px: x + w * 0.52, py: y + 28, rot: 0.16, pcol: '#78917D' },
+        { px: x + w - 34, py: y + 30, rot: -0.26, pcol: '#EAE0D2' },
+      ].forEach((p) => {
+        ctx.save();
+        ctx.translate(p.px, p.py);
+        ctx.rotate(p.rot);
+        setShadow(ctx, 5, 2, 3, 0.22);
+        ctx.fillStyle = p.pcol;
+        roundRect(ctx, -14, -9, 28, 18, 6);
+        ctx.fill();
+        noShadow(ctx);
+        ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      strokeBevelRect(ctx, x, y, w, h * 0.54, 10, style);
+      strokeBevelRect(ctx, x + w * 0.6, y, w * 0.4, h, 10, style);
+      break;
+    }
+
+    case 'sofa_i': {
+      if (withShadow) setShadow(ctx, 16, 6, 8, 0.28);
+      ctx.fillStyle = getFabricPattern(ctx, col, shade) || col;
+      roundRect(ctx, x, y, w, h, 10);
+      ctx.fill();
+      noShadow(ctx);
+
+      const seats = w > 190 ? 3 : 2;
+      const sw = (w - 34) / seats;
+      for (let i = 0; i < seats; i++) {
+        const sx = x + 17 + i * sw;
+        const cg = ctx.createRadialGradient(
+          sx + sw * 0.35,
+          y + 30,
+          4,
+          sx + sw * 0.5,
+          0,
+          sw * 0.7
+        );
+        cg.addColorStop(0, 'rgba(255,255,255,0.28)');
+        cg.addColorStop(1, 'rgba(72,54,36,0.14)');
+        ctx.fillStyle = cg;
+        roundRect(ctx, sx, y + 19, sw - 2, h - 23, 6);
+        ctx.fill();
+        strokeBevelRect(ctx, sx, y + 19, sw - 2, h - 23, 6, style);
+      }
+
+      setShadow(ctx, 5, 1, 2, 0.2);
+      ctx.fillStyle = shade;
+      roundRect(ctx, x + 2, y + 2, w - 4, 17, 7);
+      ctx.fill();
+      roundRect(ctx, x + 2, y + 2, 15, h - 4, 7);
+      ctx.fill();
+      roundRect(ctx, x + w - 17, y + 2, 15, h - 4, 7);
+      ctx.fill();
+      noShadow(ctx);
+
+      [
+        { px: x + 36, py: y + 28, rot: -0.2, pcol: '#B68A65' },
+        { px: x + w - 36, py: y + 28, rot: 0.22, pcol: '#78917D' },
+      ].forEach((p) => {
+        ctx.save();
+        ctx.translate(p.px, p.py);
+        ctx.rotate(p.rot);
+        setShadow(ctx, 5, 2, 3, 0.22);
+        ctx.fillStyle = p.pcol;
+        roundRect(ctx, -14, -9, 28, 18, 6);
+        ctx.fill();
+        noShadow(ctx);
+        ctx.restore();
+      });
+
+      strokeBevelRect(ctx, x, y, w, h, 10, style);
+      break;
+    }
+
+    case 'coffee_table': {
+      if (withShadow) setShadow(ctx, 14, 5, 8, 0.26);
+      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      roundRect(ctx, x, y, w, h, 12);
+      ctx.fill();
+      noShadow(ctx);
+      const g = ctx.createLinearGradient(x, y, x + w, y + h);
+      g.addColorStop(0, 'rgba(255,255,255,0.28)');
+      g.addColorStop(1, 'rgba(62,38,16,0.18)');
+      ctx.fillStyle = g;
+      roundRect(ctx, x, y, w, h, 12);
+      ctx.fill();
+      strokeBevelRect(ctx, x, y, w, h, 12, style);
+
+      // Art Book + Tray + 2 Latte Cups
+      const horiz = w >= h;
+      ctx.save();
+      ctx.translate(horiz ? -w * 0.22 : 0, horiz ? 0 : -h * 0.22);
+      ctx.rotate(-0.1);
+      setShadow(ctx, 4, 1, 2, 0.2);
+      ctx.fillStyle = '#F7F4EE';
+      roundRect(ctx, -14, -10, 28, 20, 2);
+      ctx.fill();
+      noShadow(ctx);
+      ctx.strokeStyle = '#D0C6B8';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(0, 10);
+      ctx.stroke();
+      ctx.fillStyle = '#B89572';
+      ctx.fillRect(-10, -6, 7, 8);
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(horiz ? w * 0.22 : 0, horiz ? 0 : h * 0.22);
+      setShadow(ctx, 4, 1, 2, 0.18);
+      ctx.fillStyle = '#ECE6DC';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.min(w, h) * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      noShadow(ctx);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(-5, -4, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#8A6242';
+      ctx.beginPath();
+      ctx.arc(-5, -4, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(5.5, 4, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#9C7250';
+      ctx.beginPath();
+      ctx.arc(5.5, 4, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
+
+    case 'tv_console': {
+      if (withShadow) setShadow(ctx, 12, 4, 7, 0.24);
+      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      roundRect(ctx, x, y, w, h, 4);
+      ctx.fill();
+      noShadow(ctx);
+      strokeBevelRect(ctx, x, y, w, h, 4, style);
+
+      ctx.strokeStyle = 'rgba(80, 56, 32, 0.28)';
+      ctx.lineWidth = 1;
+      for (let px = x + w * 0.25; px < x + w * 0.9; px += w * 0.25) {
+        ctx.beginPath();
+        ctx.moveTo(px, y + 2);
+        ctx.lineTo(px, y + h - 2);
+        ctx.stroke();
+      }
+      // Slim TV & Soundbar
+      setShadow(ctx, 5, 2, 2, 0.3);
+      ctx.fillStyle = '#25282C';
+      roundRect(ctx, x + w * 0.14, y + h * 0.2, w * 0.72, 7, 2);
+      ctx.fill();
+      noShadow(ctx);
+      ctx.fillStyle = '#4B5056';
+      roundRect(ctx, x + w * 0.3, y + h * 0.62, w * 0.4, 5, 1.5);
+      ctx.fill();
+      break;
+    }
+
+    case 'cabinet': {
+      if (withShadow) setShadow(ctx, 11, 4, 6, 0.24);
+      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      roundRect(ctx, x, y, w, h, 4);
+      ctx.fill();
+      noShadow(ctx);
+      strokeBevelRect(ctx, x, y, w, h, 4, style);
+
+      // Door panels + subtle recessed pulls
+      const doors = Math.max(2, Math.round(w / 45));
+      const dw = w / doors;
+      ctx.strokeStyle = 'rgba(80, 56, 32, 0.32)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < doors; i++) {
+        ctx.beginPath();
+        ctx.moveTo(x + i * dw, y + 3);
+        ctx.lineTo(x + i * dw, y + h - 3);
+        ctx.stroke();
+      }
+      // Top decor tray
+      ctx.fillStyle = '#FAF8F4';
+      roundRect(ctx, x + w * 0.14, -8, 22, 16, 4);
+      ctx.fill();
+      ctx.fillStyle = '#7C9481';
+      ctx.beginPath();
+      ctx.arc(x + w * 0.14 + 11, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'wardrobe': {
+      if (withShadow) setShadow(ctx, 12, 5, 7, 0.24);
+      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      roundRect(ctx, x, y, w, h, 4);
+      ctx.fill();
+      noShadow(ctx);
+
+      // Clothes hanging rod & colorful garments
+      ctx.strokeStyle = '#7E6B56';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x + 6, 0);
+      ctx.lineTo(x + w - 6, 0);
+      ctx.stroke();
+
+      const gCols = ['#F4EFE6', '#8DA090', '#C4A688', '#899BA8', '#E4D6C4'];
+      for (let px = x + 10, i = 0; px < x + w - 9; px += 9, i++) {
+        ctx.strokeStyle = gCols[i % gCols.length];
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(px, y + 6);
+        ctx.lineTo(px + (i % 2 ? 2 : -2), y + h - 6);
+        ctx.stroke();
+      }
+      strokeBevelRect(ctx, x, y, w, h, 4, style);
+      break;
+    }
+
+    case 'wardrobe_l':
+    case 'cabinet_l': {
+      const isWardrobe = item.type === 'wardrobe_l';
+      const armD = Math.min(isWardrobe ? 58 : 42, w * 0.42, h * 0.48);
+
+      if (withShadow) setShadow(ctx, 13, 5, 7, 0.25);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + w, y);
+      ctx.lineTo(x + w, y + armD);
+      ctx.lineTo(x + armD, y + armD);
+      ctx.lineTo(x + armD, y + h);
+      ctx.lineTo(x, y + h);
+      ctx.closePath();
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      ctx.fillRect(x, y, w, h);
+      const lg = ctx.createLinearGradient(x, y, x + w, y + h);
+      lg.addColorStop(0, 'rgba(255,255,255,0.24)');
+      lg.addColorStop(1, 'rgba(58,40,22,0.18)');
+      ctx.fillStyle = lg;
+      ctx.fillRect(x, y, w, h);
+      ctx.restore();
+      noShadow(ctx);
+
+      if (isWardrobe) {
+        // Hanging rods along both L arms
+        ctx.strokeStyle = '#7E6B56';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(x + armD / 2, y + armD / 2);
+        ctx.lineTo(x + w - 7, y + armD / 2);
+        ctx.moveTo(x + armD / 2, y + armD / 2);
+        ctx.lineTo(x + armD / 2, y + h - 7);
+        ctx.stroke();
+
+        const gCols = ['#F4EFE6', '#8DA090', '#C4A688', '#899BA8', '#E4D6C4'];
+        for (let px = x + armD + 6, i = 0; px < x + w - 9; px += 9, i++) {
+          ctx.strokeStyle = gCols[i % gCols.length];
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(px, y + 6);
+          ctx.lineTo(px + (i % 2 ? 2 : -2), y + armD - 6);
+          ctx.stroke();
+        }
+        for (let py = y + armD + 6, i = 0; py < y + h - 9; py += 9, i++) {
+          ctx.strokeStyle = gCols[i % gCols.length];
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(x + 6, py);
+          ctx.lineTo(x + armD - 6, py + (i % 2 ? 2 : -2));
+          ctx.stroke();
+        }
+      } else {
+        // L-Cabinet door seams + corner tabletop decor
+        ctx.strokeStyle = 'rgba(80, 56, 32, 0.30)';
+        ctx.lineWidth = 1;
+        for (let px = x + armD + 45; px < x + w - 15; px += 45) {
+          ctx.beginPath();
+          ctx.moveTo(px, y + 2);
+          ctx.lineTo(px, y + armD - 2);
+          ctx.stroke();
+        }
+        for (let py = y + armD + 45; py < y + h - 15; py += 45) {
+          ctx.beginPath();
+          ctx.moveTo(x + 2, py);
+          ctx.lineTo(x + armD - 2, py);
+          ctx.stroke();
+        }
+        // Small ceramic vase on corner
+        ctx.fillStyle = '#FAF8F4';
+        ctx.beginPath();
+        ctx.arc(x + armD * 0.5, y + armD * 0.5, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#789674';
+        ctx.beginPath();
+        ctx.arc(x + armD * 0.5 - 1, y + armD * 0.5 - 1, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Crisp L-shape outer stroke & top-left highlight bevel
+      ctx.strokeStyle = style === 'watercolor' ? '#3C322A' : 'rgba(72, 54, 36, 0.52)';
+      ctx.lineWidth = style === 'watercolor' ? 1.6 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + w, y);
+      ctx.lineTo(x + w, y + armD);
+      ctx.lineTo(x + armD, y + armD);
+      ctx.lineTo(x + armD, y + h);
+      ctx.lineTo(x, y + h);
+      ctx.closePath();
+      ctx.stroke();
+
+      if (style === 'studio3d') {
+        ctx.strokeStyle = 'rgba(255, 252, 245, 0.62)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(x + 1.5, y + h - 2);
+        ctx.lineTo(x + 1.5, y + 1.5);
+        ctx.lineTo(x + w - 2, y + 1.5);
+        ctx.stroke();
+      }
+      break;
+    }
+
+    case 'dining_set_round': {
+      const r = Math.min(w, h) / 2;
+      const angles = [-2.35, -0.78, 0.78, 2.35];
+      angles.forEach((ang) => {
+        ctx.save();
+        ctx.rotate(ang);
+        ctx.translate(0, -r - 2);
+        if (withShadow) setShadow(ctx, 7, 2, 4, 0.24);
+        ctx.fillStyle = getFabricPattern(ctx, '#EAE0D1', '#C4B39D') || '#EAE0D1';
+        roundRect(ctx, -18, -13, 36, 28, 8);
+        ctx.fill();
+        noShadow(ctx);
+        strokeBevelRect(ctx, -18, -13, 36, 28, 8, style);
+        ctx.strokeStyle = style === 'watercolor' ? '#5A432F' : '#9B7249';
+        ctx.lineWidth = 5.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 3, 20, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      if (withShadow) setShadow(ctx, 16, 6, 9, 0.3);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+      const tg = ctx.createRadialGradient(-r * 0.3, -r * 0.3, 4, 0, 0, r);
+      tg.addColorStop(0, 'rgba(255,255,255,0.32)');
+      tg.addColorStop(1, 'rgba(58,36,14,0.22)');
+      ctx.fillStyle = tg;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+      ctx.restore();
+      noShadow(ctx);
+
+      ctx.strokeStyle = 'rgba(255,250,240,0.48)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 1.5, Math.PI * 0.8, Math.PI * 1.8);
+      ctx.stroke();
+      ctx.strokeStyle =
+        style === 'watercolor' ? '#3C322A' : 'rgba(90,64,36,0.48)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      angles.forEach((ang) => {
+        ctx.save();
+        ctx.rotate(ang);
+        ctx.translate(0, -r * 0.62);
+        ctx.fillStyle = 'rgba(236, 228, 214, 0.78)';
+        roundRect(ctx, -13, -9, 26, 18, 4);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(0, 0, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#D5CEC3';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      setShadow(ctx, 5, 1, 2, 0.22);
+      ctx.fillStyle = '#FAF8F4';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      noShadow(ctx);
+      ctx.fillStyle = '#6B9065';
+      ctx.beginPath();
+      ctx.arc(-2.5, -1.5, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#E0A48F';
+      ctx.beginPath();
+      ctx.arc(3, 2, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'dining_set_rect': {
+      // 4 chairs tucked under top & bottom edges
+      const perSide = w >= 170 ? 3 : 2;
+      for (let i = 0; i < perSide; i++) {
+        const cx = x + ((i + 0.5) / perSide) * w;
+        [-1, 1].forEach((dir) => {
+          ctx.save();
+          ctx.translate(cx, dir * (h / 2 + 4));
+          if (dir === 1) ctx.rotate(Math.PI);
+          if (withShadow) setShadow(ctx, 6, 2, 3, 0.22);
+          ctx.fillStyle = getFabricPattern(ctx, '#EAE0D1', '#C4B39D') || '#EAE0D1';
+          roundRect(ctx, -18, -13, 36, 26, 7);
+          ctx.fill();
+          noShadow(ctx);
+          ctx.strokeStyle = '#9B7249';
+          ctx.lineWidth = 5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 2, 19, Math.PI * 1.15, Math.PI * 1.85);
+          ctx.stroke();
+          ctx.restore();
+        });
+      }
+
+      // Rectangular Wood Table
+      if (withShadow) setShadow(ctx, 16, 6, 9, 0.3);
+      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      roundRect(ctx, x, y, w, h, 8);
+      ctx.fill();
+      noShadow(ctx);
+      strokeBevelRect(ctx, x, y, w, h, 8, style);
+
+      // Table runner + plates
+      ctx.fillStyle = 'rgba(244, 238, 228, 0.72)';
+      ctx.fillRect(x + 8, -10, w - 16, 20);
+      for (let i = 0; i < perSide; i++) {
+        const cx = x + ((i + 0.5) / perSide) * w;
+        [-h * 0.3, h * 0.3].forEach((py) => {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(cx, py, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#D5CEC3';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        });
+      }
+      ctx.fillStyle = '#FAF8F4';
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#6B9065';
+      ctx.beginPath();
+      ctx.arc(-2, -1, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'chair': {
+      if (withShadow) setShadow(ctx, 7, 2, 4, 0.24);
+      ctx.fillStyle = getFabricPattern(ctx, col, shade) || col;
+      roundRect(ctx, x + 4, y + 8, w - 8, h - 12, 8);
+      ctx.fill();
+      noShadow(ctx);
+      strokeBevelRect(ctx, x + 4, y + 8, w - 8, h - 12, 8, style);
+
+      // Bentwood curved backrest along top edge
+      ctx.strokeStyle = style === 'watercolor' ? '#4A3A2C' : shade;
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 4, w * 0.45, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+      break;
+    }
+
+    case 'desk': {
+      if (withShadow) setShadow(ctx, 12, 4, 6, 0.25);
+      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      roundRect(ctx, x, y, w, h, 4);
+      ctx.fill();
+      noShadow(ctx);
+      strokeBevelRect(ctx, x, y, w, h, 4, style);
+
+      // Laptop + Screen + Mousepad
+      ctx.fillStyle = '#3C4248';
+      roundRect(ctx, -18, -12, 36, 24, 3);
+      ctx.fill();
+      ctx.fillStyle = '#6C757D';
+      ctx.fillRect(-15, -8, 30, 15);
+      ctx.fillStyle = '#D8CFC2';
+      roundRect(ctx, 26, -6, 18, 22, 3);
+      ctx.fill();
+      break;
+    }
+
+    case 'fridge': {
+      if (withShadow) setShadow(ctx, 12, 4, 6, 0.24);
+      const fg = ctx.createLinearGradient(x, y, x + w, y + h);
+      fg.addColorStop(0, col);
+      fg.addColorStop(1, shade);
+      ctx.fillStyle = fg;
+      roundRect(ctx, x, y, w, h, 6);
+      ctx.fill();
+      noShadow(ctx);
+      strokeBevelRect(ctx, x, y, w, h, 6, style);
+      ctx.strokeStyle = 'rgba(70,80,90,0.45)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x + 4, y + h - 10);
+      ctx.lineTo(x + w - 4, y + h - 10);
+      ctx.stroke();
+      ctx.fillStyle = '#6C757D';
+      ctx.fillRect(-w * 0.22, y + h - 6, w * 0.44, 3);
+      break;
+    }
+
+    case 'washer': {
+      if (withShadow) setShadow(ctx, 10, 4, 6, 0.24);
+      ctx.fillStyle = col;
+      roundRect(ctx, x, y, w, h, 6);
+      ctx.fill();
+      noShadow(ctx);
+      strokeBevelRect(ctx, x, y, w, h, 6, style);
+      // Control panel strip
+      ctx.fillStyle = 'rgba(90,100,110,0.16)';
+      ctx.fillRect(x + 5, y + 5, w - 10, 10);
+      // Drum top detail
+      ctx.fillStyle = '#5B6770';
+      ctx.beginPath();
+      ctx.arc(0, 4, Math.min(w, h) * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#9FB2C0';
+      ctx.beginPath();
+      ctx.arc(0, 4, Math.min(w, h) * 0.19, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'car': {
+      // High-detail top-down vehicle for garage/parking layout!
+      if (withShadow) setShadow(ctx, 20, 8, 12, 0.34);
+      const cg = ctx.createLinearGradient(x, y, x, y + h);
+      cg.addColorStop(0, '#FFFFFF');
+      cg.addColorStop(0.25, col);
+      cg.addColorStop(0.8, shade);
+      cg.addColorStop(1, '#68737E');
+      ctx.fillStyle = cg;
+      roundRect(ctx, x, y, w, h, h * 0.28);
+      ctx.fill();
+      noShadow(ctx);
+
+      // Side mirrors
+      ctx.fillStyle = shade;
+      roundRect(ctx, x + w * 0.26, y - 9, 16, 10, 4);
+      ctx.fill();
+      roundRect(ctx, x + w * 0.26, y + h - 1, 16, 10, 4);
+      ctx.fill();
+
+      // Windshield (front glass) & Rear glass
+      const wg = ctx.createLinearGradient(x + w * 0.22, y, x + w * 0.42, y + h);
+      wg.addColorStop(0, '#3C4A56');
+      wg.addColorStop(0.5, '#627687');
+      wg.addColorStop(1, '#2D3740');
+      ctx.fillStyle = wg;
+      roundRect(ctx, x + w * 0.22, y + 14, w * 0.2, h - 28, 14);
+      ctx.fill();
+      roundRect(ctx, x + w * 0.72, y + 16, w * 0.14, h - 32, 12);
+      ctx.fill();
+
+      // Cabin roof
+      ctx.fillStyle = col;
+      roundRect(ctx, x + w * 0.38, y + 18, w * 0.36, h - 36, 12);
+      ctx.fill();
+      strokeBevelRect(ctx, x + w * 0.38, y + 18, w * 0.36, h - 36, 12, style);
+
+      // Headlights & Taillights
+      ctx.fillStyle = '#FFF7D6';
+      roundRect(ctx, x + 5, y + 16, 14, 24, 6);
+      ctx.fill();
+      roundRect(ctx, x + 5, y + h - 40, 14, 24, 6);
+      ctx.fill();
+      ctx.fillStyle = '#C94A4A';
+      roundRect(ctx, x + w - 16, y + 18, 11, 26, 4);
+      ctx.fill();
+      roundRect(ctx, x + w - 16, y + h - 44, 11, 26, 4);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(42, 48, 56, 0.52)';
+      ctx.lineWidth = 1.5;
+      roundRect(ctx, x, y, w, h, h * 0.28);
+      ctx.stroke();
+      break;
+    }
+
+    case 'rug_rect': {
+      ctx.fillStyle = getFabricPattern(ctx, col, shade) || col;
+      roundRect(ctx, x, y, w, h, 8);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(138, 120, 98, 0.45)';
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([5, 4]);
+      roundRect(ctx, x + 6, y + 6, w - 12, h - 12, 5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      break;
+    }
+
+    case 'rug_round': {
+      const r = Math.min(w, h) / 2;
+      ctx.fillStyle = getFabricPattern(ctx, col, shade) || col;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(138, 120, 98, 0.45)';
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      break;
+    }
+
+    case 'plant_fiddle':
+    case 'plant_monstera': {
+      const r = Math.min(w, h) / 2;
+      if (withShadow) setShadow(ctx, 10, 4, 5, 0.28);
+      ctx.fillStyle = '#D7C4AC';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      noShadow(ctx);
+      ctx.fillStyle = '#564535';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+      const leaves = item.type === 'plant_monstera' ? 7 : 9;
+      for (let i = 0; i < leaves; i++) {
+        const a = (i / leaves) * Math.PI * 2 + 0.25;
+        ctx.save();
+        ctx.rotate(a);
+        const lg = ctx.createLinearGradient(0, 0, r, 0);
+        lg.addColorStop(0, i % 2 === 0 ? shade : col);
+        lg.addColorStop(1, i % 2 === 0 ? '#7BA674' : '#95BA8B');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.ellipse(r * 0.46, 0, r * 0.52, r * 0.24, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle =
+          style === 'watercolor' ? '#314A2E' : 'rgba(32,56,28,0.34)';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(r * 0.1, 0);
+        ctx.lineTo(r * 0.82, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+      break;
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * 繪製多段折線「自動圓弧倒角系統邊櫃」
+ */
+export function drawCurvedCabinet(
+  ctx: CanvasRenderingContext2D,
+  cab: CurvedCabinetItem,
+  style: RenderStyle,
+  isSelected = false
+) {
+  if (cab.points.length < 2) return;
+  ctx.save();
+  setShadow(ctx, 12, 4, 6, 0.24);
+
+  // Build rounded polyline stroke path with exact depth & cornerRadius!
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cab.points[0].x, cab.points[0].y);
+  for (let i = 1; i < cab.points.length - 1; i++) {
+    ctx.arcTo(
+      cab.points[i].x,
+      cab.points[i].y,
+      cab.points[i + 1].x,
+      cab.points[i + 1].y,
+      cab.cornerRadius
+    );
+  }
+  const last = cab.points[cab.points.length - 1];
+  ctx.lineTo(last.x, last.y);
+
+  // Outer border stroke
+  ctx.strokeStyle = style === 'watercolor' ? '#3C322A' : '#856B50';
+  ctx.lineWidth = cab.depth + 3;
+  ctx.stroke();
+  noShadow(ctx);
+
+  // Inner wood-textured fill stroke
+  ctx.strokeStyle = getFurnitureWoodPattern(ctx, cab.color) || cab.color;
+  ctx.lineWidth = cab.depth;
+  ctx.stroke();
+
+  // Subtle top bevel sheen along centerline
+  ctx.strokeStyle = 'rgba(255, 250, 242, 0.26)';
+  ctx.lineWidth = Math.max(2, cab.depth * 0.32);
+  ctx.stroke();
+
+  // Selection highlight & segment length pills
+  if (isSelected) {
+    ctx.strokeStyle = '#1E82A0';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    for (let i = 0; i < cab.points.length - 1; i++) {
+      const a = cab.points[i];
+      const b = cab.points[i + 1];
+      const len = Math.round(Math.hypot(b.x - a.x, b.y - a.y));
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      drawDimensionBadge(ctx, mx, my, `${len} cm`);
+    }
+  }
+  ctx.restore();
+}
+
+export function drawDimensionBadge(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  text: string,
+  bg = '#246D8A'
+) {
+  ctx.save();
+  ctx.font = '700 11px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+  const tw = ctx.measureText(text).width + 12;
+  ctx.fillStyle = bg;
+  roundRect(ctx, x - tw / 2, y - 9, tw, 18, 9);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y + 0.5);
+  ctx.restore();
+}
