@@ -3,6 +3,7 @@ import type {
   ArchDoor,
   ArchSlidingDoor,
   ArchWindow,
+  CadVectorUnderlay,
   ClearanceWarning,
   CurvedCabinetItem,
   CustomFloorPatch,
@@ -493,8 +494,17 @@ export interface Render2DParams {
   panX: number;
   panY: number;
   customInk: CustomInkLayer | null;
+  vectorUnderlay?: CadVectorUnderlay | null;
   inkImageCache: Map<string, HTMLImageElement>;
   draftPolyline: Point[];
+  draftWall?: {
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+    thick: number;
+    kind: 'wall' | 'window';
+  } | null;
   measurePts: Point[];
   calibratePts: Point[];
   warnings: ClearanceWarning[];
@@ -550,8 +560,10 @@ export function render2DScene(p: Render2DParams) {
     panX,
     panY,
     customInk,
+    vectorUnderlay,
     inkImageCache,
     draftPolyline,
+    draftWall,
     measurePts,
     calibratePts,
     warnings,
@@ -719,9 +731,18 @@ export function render2DScene(p: Render2DParams) {
         ctx.drawImage(off, customInk.offsetX, customInk.offsetY, iwCm, ihCm);
       });
 
+      // User-drawn custom floor material patches also work on CUSTOM plans!
+      customPatches.forEach((patch) => {
+        const tex = getSurfaceTextureCanvas(patch.material, style, tileGridSize);
+        ctx.save();
+        ctx.fillStyle = ctx.createPattern(tex, 'repeat')!;
+        ctx.fillRect(patch.x, patch.y, patch.w, patch.h);
+        ctx.restore();
+      });
+
       // 2. Transparent Extracted Ink Line Layer above floor materials!
       const inkImg = inkImageCache.get(customInk.transparentInkDataUrl);
-      if (inkImg) {
+      if (inkImg && customInk.opacity > 0.01) {
         ctx.save();
         ctx.globalAlpha = customInk.opacity;
         if (showShadows && (style === 'studio3d' || style === 'modern_luxe')) {
@@ -731,19 +752,68 @@ export function render2DScene(p: Render2DParams) {
         noShadow(ctx);
         ctx.restore();
       }
+    } else if (vectorUnderlay || unit.walls.length > 0) {
+      // CAD (.dxf) / Vector PDF / Manual Wall Workspace: real floor material + crisp vector underlay!
+      ctx.fillStyle = woodPat;
+      ctx.fillRect(
+        unit.interior.x,
+        unit.interior.y,
+        unit.interior.w,
+        unit.interior.h
+      );
+
+      customPatches.forEach((patch) => {
+        const tex = getSurfaceTextureCanvas(patch.material, style, tileGridSize);
+        ctx.save();
+        ctx.fillStyle = ctx.createPattern(tex, 'repeat')!;
+        ctx.fillRect(patch.x, patch.y, patch.w, patch.h);
+        ctx.strokeStyle =
+          patch.id === selectedId ? '#1E82A0' : 'rgba(108, 92, 74, 0.35)';
+        ctx.lineWidth = patch.id === selectedId ? 2 : 1;
+        ctx.strokeRect(patch.x, patch.y, patch.w, patch.h);
+        ctx.restore();
+      });
+
+      if (vectorUnderlay && vectorUnderlay.visible && vectorUnderlay.opacity > 0.01) {
+        const hidden = new Set(vectorUnderlay.hiddenLayers);
+        ctx.save();
+        ctx.globalAlpha = vectorUnderlay.opacity;
+        ctx.strokeStyle = style === 'modern_luxe' ? '#3B3F42' : '#4E443A';
+        ctx.lineWidth = 1.05;
+        ctx.beginPath();
+        for (const s of vectorUnderlay.segments) {
+          if (s.layer && hidden.has(s.layer)) continue;
+          ctx.moveTo(s.x1, s.y1);
+          ctx.lineTo(s.x2, s.y2);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
     } else {
       // Friendly placeholder prompt
       ctx.fillStyle = '#8C7E70';
       ctx.textAlign = 'center';
       ctx.font = '700 20px "Noto Sans TC", sans-serif';
-      ctx.fillText('點左側「上傳墨線圖」匯入建商／客戶黑白平面圖', unit.W / 2, unit.H / 2 - 14);
+      ctx.fillText('點左側「匯入圖面 (DXF / PDF / 圖檔)」匯入平面圖', unit.W / 2, unit.H / 2 - 14);
       ctx.font = '500 13px "Noto Sans TC", sans-serif';
       ctx.fillText(
-        '系統會自動去白底轉透明墨線層，並可用「魔術棒」一鍵點房間填入木地板與磁磚！',
+        '支援 AutoCAD (.dxf)、向量 PDF 與黑白圖片，自動辨識實牆／門扇與 1:1 精準鎖點！',
         unit.W / 2,
         unit.H / 2 + 18
       );
       ctx.textAlign = 'left';
+    }
+
+    if (draftPatch) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(30, 130, 160, 0.16)';
+      ctx.fillRect(draftPatch.x, draftPatch.y, draftPatch.w, draftPatch.h);
+      ctx.strokeStyle = '#1E82A0';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(draftPatch.x, draftPatch.y, draftPatch.w, draftPatch.h);
+      ctx.setLineDash([]);
+      ctx.restore();
     }
   }
 
@@ -850,11 +920,35 @@ export function render2DScene(p: Render2DParams) {
   });
 
   // Architectural Walls, Columns, Shafts, Windows & Interactive Doors
-  unit.walls.forEach((w) => drawBevelWall(ctx, w.x, w.y, w.w, w.h, style, showShadows));
+  unit.walls.forEach((w) => {
+    drawBevelWall(ctx, w.x, w.y, w.w, w.h, style, showShadows);
+    if (w.id && w.id === selectedId) {
+      ctx.save();
+      ctx.strokeStyle = '#1E82A0';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([5, 3]);
+      ctx.strokeRect(w.x - 3, w.y - 3, w.w + 6, w.h + 6);
+      ctx.restore();
+    }
+  });
   unit.columns.forEach((c) => drawRCColumn(ctx, c, style, showShadows));
   unit.shafts.forEach((s) => drawPipeShaft(ctx, s));
   if (unit.slidingDoor) drawSlidingDoor(ctx, unit.slidingDoor);
-  unit.windows.forEach((win) => drawCNSWindow(ctx, win));
+  unit.windows.forEach((win) => {
+    drawCNSWindow(ctx, win);
+    if (win.id && win.id === selectedId) {
+      ctx.save();
+      ctx.strokeStyle = '#1E82A0';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 3]);
+      if (win.horiz) {
+        ctx.strokeRect(win.x1 - 3, win.y1 - 3, win.x2 - win.x1 + 6, win.t + 6);
+      } else {
+        ctx.strokeRect(win.x1 - 3, win.y1 - 3, win.t + 6, win.y2 - win.y1 + 6);
+      }
+      ctx.restore();
+    }
+  });
   doors.forEach((d, idx) =>
     drawCNSDoor(ctx, d, style, (d.id || `door-${idx}`) === selectedId, showShadows)
   );
@@ -940,6 +1034,45 @@ export function render2DScene(p: Render2DParams) {
     }
     ctx.restore();
   });
+
+  // Draft Wall / Window live rubber-band preview
+  if (draftWall) {
+    const horiz = Math.abs(draftWall.x2 - draftWall.x1) >= Math.abs(draftWall.y2 - draftWall.y1);
+    const len = Math.round(
+      horiz
+        ? Math.abs(draftWall.x2 - draftWall.x1)
+        : Math.abs(draftWall.y2 - draftWall.y1)
+    );
+    ctx.save();
+    const rx = horiz
+      ? Math.min(draftWall.x1, draftWall.x2)
+      : draftWall.x1 - draftWall.thick / 2;
+    const ry = horiz
+      ? draftWall.y1 - draftWall.thick / 2
+      : Math.min(draftWall.y1, draftWall.y2);
+    const rw = horiz ? Math.max(8, len) : draftWall.thick;
+    const rh = horiz ? draftWall.thick : Math.max(8, len);
+    ctx.fillStyle =
+      draftWall.kind === 'wall'
+        ? 'rgba(42, 36, 31, 0.55)'
+        : 'rgba(75, 138, 168, 0.45)';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.strokeStyle = '#1E82A0';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 3]);
+    ctx.strokeRect(rx, ry, rw, rh);
+    ctx.setLineDash([]);
+    if (len >= 5) {
+      drawDimensionBadge(
+        ctx,
+        rx + rw / 2,
+        ry - 14,
+        `${draftWall.kind === 'wall' ? '實牆' : '窗戶'} ${len} cm`,
+        '#1E82A0'
+      );
+    }
+    ctx.restore();
+  }
 
   // Draft Polyline preview (with live rubber-band to hovered/osnapped point!)
   if (draftPolyline.length > 0) {

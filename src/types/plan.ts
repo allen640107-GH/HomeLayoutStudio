@@ -37,6 +37,9 @@ export interface CustomFloorPatch {
 
 export type ToolMode =
   | 'select'
+  | 'draw_wall'
+  | 'place_door'
+  | 'place_window'
   | 'wall_cabinet_i'
   | 'wall_cabinet_l'
   | 'curved_cabinet'
@@ -126,6 +129,7 @@ export interface Point {
 }
 
 export interface ArchWall {
+  id?: string;
   x: number;
   y: number;
   w: number;
@@ -141,6 +145,7 @@ export interface ArchColumn {
 }
 
 export interface ArchWindow {
+  id?: string;
   x1: number;
   y1: number;
   x2: number;
@@ -235,6 +240,25 @@ export interface CurvedCabinetItem {
   shadeColor: string;
 }
 
+export interface CadVectorSegment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  layer?: string;
+}
+
+export interface CadVectorUnderlay {
+  sourceName: string;
+  sourceType: 'dxf' | 'pdf';
+  segments: CadVectorSegment[];
+  snapPoints: Point[];
+  layers: string[];
+  hiddenLayers: string[];
+  opacity: number;
+  visible: boolean;
+}
+
 export interface CustomInkLayer {
   originalDataUrl: string;
   transparentInkDataUrl: string;
@@ -292,6 +316,8 @@ export interface HistoryState {
   textAnnotations: TextAnnotation[];
   dimLines: DimensionLineItem[];
   doors: ArchDoor[];
+  walls?: ArchWall[];
+  windows?: ArchWindow[];
 }
 
 /** 專屬軟體專案檔格式 (.atplan) */
@@ -313,4 +339,5 @@ export interface AtelierProjectFile {
   dimLines: DimensionLineItem[];
   doors: ArchDoor[];
   customInk: CustomInkLayer | null;
+  vectorUnderlay?: CadVectorUnderlay | null;
 }

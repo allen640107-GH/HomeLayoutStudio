@@ -1,5 +1,6 @@
 import type {
   ArchDoor,
+  CadVectorUnderlay,
   CurvedCabinetItem,
   CustomFloorPatch,
   CustomInkLayer,
@@ -60,6 +61,7 @@ export interface ExportSceneState {
   showDims: boolean;
   showShadows?: boolean;
   customInk: CustomInkLayer | null;
+  vectorUnderlay?: CadVectorUnderlay | null;
   inkImageCache: Map<string, HTMLImageElement>;
 }
 
@@ -126,6 +128,7 @@ export function exportHighResPng(
       panX: 0,
       panY: 0,
       customInk: state.customInk,
+      vectorUnderlay: state.vectorUnderlay ?? null,
       inkImageCache: state.inkImageCache,
       draftPolyline: [],
       measurePts: [],

@@ -33,6 +33,10 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BomModal } from './components/BomModal';
+import {
+  CadImportModal,
+  type PendingCadImport,
+} from './components/CadImportModal';
 import { ExportModal } from './components/ExportModal';
 import { FreeNumberInput } from './components/FreeNumberInput';
 import { FurnitureThumb } from './components/FurnitureThumb';
@@ -70,13 +74,23 @@ import {
   type PngResolutionPreset,
 } from './engine/exportEngine';
 import {
+  buildArchFromVectors,
+  detectWallsFromRasterInk,
+  parseDxfText,
+  parseVectorPdf,
+  type DxfUnitChoice,
+} from './engine/cadVectorEngine';
+import {
   extractTransparentInk,
   generateMagicZoneMask,
   loadImage,
 } from './engine/inkProcessor';
 import type {
   ArchDoor,
+  ArchWall,
+  ArchWindow,
   AtelierProjectFile,
+  CadVectorUnderlay,
   CurvedCabinetItem,
   CustomFloorPatch,
   CustomInkLayer,
@@ -256,11 +270,25 @@ export default function App() {
 
   // Drafting states
   const [draftPolyline, setDraftPolyline] = useState<Point[]>([]);
+  const [wallThickness, setWallThickness] = useState<12 | 15 | 20>(15);
+  const [draftWall, setDraftWall] = useState<{
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+    thick: number;
+    kind: 'wall' | 'window';
+  } | null>(null);
   const [measurePts, setMeasurePts] = useState<Point[]>([]);
   const [calibratePts, setCalibratePts] = useState<Point[]>([]);
+  const [calibrateTargetCm, setCalibrateTargetCm] = useState<number>(90);
 
-  // Custom Uploaded Ink Layer
+  // Custom Uploaded Ink Layer + CAD/PDF Vector Underlay
   const [customInk, setCustomInk] = useState<CustomInkLayer | null>(null);
+  const [vectorUnderlay, setVectorUnderlay] =
+    useState<CadVectorUnderlay | null>(null);
+  const [pendingCadImport, setPendingCadImport] =
+    useState<PendingCadImport | null>(null);
   const inkImgCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const [toast, setToast] = useState<string | null>(null);
   const [showBom, setShowBom] = useState<boolean>(false);
@@ -286,6 +314,15 @@ export default function App() {
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3000);
   }, []);
 
+  const updateCurrentUnit = useCallback(
+    (updater: (u: UnitPreset) => UnitPreset) => {
+      setUnits((prev) =>
+        prev.map((u) => (u.id === unitId ? updater(u) : u))
+      );
+    },
+    [unitId]
+  );
+
   const pushHistory = useCallback(() => {
     setIsDirty(true);
     setHistory((prev) => [
@@ -299,9 +336,11 @@ export default function App() {
         textAnnotations: textAnnotations.map((t) => ({ ...t })),
         dimLines: dimLines.map((d) => ({ ...d })),
         doors: doors.map((d) => ({ ...d })),
+        walls: unit.walls.map((w) => ({ ...w })),
+        windows: unit.windows.map((w) => ({ ...w })),
       },
     ]);
-  }, [furniture, curvedCabinets, textAnnotations, dimLines, doors]);
+  }, [furniture, curvedCabinets, textAnnotations, dimLines, doors, unit.walls, unit.windows]);
 
   const handleUndo = useCallback(() => {
     setHistory((prev) => {
@@ -312,10 +351,17 @@ export default function App() {
       setTextAnnotations(last.textAnnotations || []);
       setDimLines(last.dimLines || []);
       setDoors(last.doors || []);
+      if (last.walls || last.windows) {
+        updateCurrentUnit((u) => ({
+          ...u,
+          walls: last.walls ?? u.walls,
+          windows: last.windows ?? u.windows,
+        }));
+      }
       setSelectedId(null);
       return prev.slice(0, -1);
     });
-  }, []);
+  }, [updateCurrentUnit]);
 
   const switchUnit = (nextId: string) => {
     const next = units.find((u) => u.id === nextId);
@@ -471,6 +517,7 @@ export default function App() {
         dimLines,
         doors,
         customInk,
+        vectorUnderlay,
       };
       try {
         localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(payload));
@@ -536,6 +583,7 @@ export default function App() {
       setDimLines(parsed.dimLines || []);
       setDoors(parsed.doors || []);
       setCustomInk(parsed.customInk || null);
+      setVectorUnderlay(parsed.vectorUnderlay || null);
       setHistory([]);
       setSelectedId(null);
       setZoom(1);
@@ -755,6 +803,11 @@ export default function App() {
           { x: c.x + c.w, y: c.y + c.h }
         );
       });
+      if (vectorUnderlay && vectorUnderlay.visible) {
+        for (const sp of vectorUnderlay.snapPoints) {
+          candidates.push(sp);
+        }
+      }
       if (includeFurniture) {
         furniture.forEach((f) => {
           const rad = (f.rotation * Math.PI) / 180;
@@ -788,7 +841,7 @@ export default function App() {
       }
       return best;
     },
-    [unit, furniture]
+    [unit, furniture, vectorUnderlay]
   );
 
   const renderCanvas = useCallback(() => {
@@ -855,8 +908,10 @@ export default function App() {
         panX: pan.x,
         panY: pan.y,
         customInk,
+        vectorUnderlay,
         inkImageCache: inkImgCacheRef.current,
         draftPolyline,
+        draftWall,
         measurePts,
         calibratePts,
         warnings,
@@ -897,7 +952,9 @@ export default function App() {
     zoom,
     pan,
     customInk,
+    vectorUnderlay,
     draftPolyline,
+    draftWall,
     measurePts,
     calibratePts,
     warnings,
@@ -1034,7 +1091,10 @@ export default function App() {
 
   const hitTestWorld = (
     pt: Point
-  ): { kind: 'text' | 'dim' | 'door' | 'furniture' | 'curved'; id: string } | null => {
+  ): {
+    kind: 'text' | 'dim' | 'door' | 'furniture' | 'curved' | 'wall' | 'window';
+    id: string;
+  } | null => {
     // 1. Text annotations
     for (let i = textAnnotations.length - 1; i >= 0; i--) {
       const ta = textAnnotations[i];
@@ -1116,6 +1176,26 @@ export default function App() {
         ) {
           return { kind: 'curved', id: c.id };
         }
+      }
+    }
+
+    // 6. Custom / CAD Walls & Windows (selectable for deletion)
+    for (let i = unit.windows.length - 1; i >= 0; i--) {
+      const win = unit.windows[i];
+      if (!win.id) continue;
+      if (
+        win.horiz
+          ? pt.x >= win.x1 - 4 && pt.x <= win.x2 + 4 && pt.y >= win.y1 - 4 && pt.y <= win.y1 + win.t + 4
+          : pt.x >= win.x1 - 4 && pt.x <= win.x1 + win.t + 4 && pt.y >= win.y1 - 4 && pt.y <= win.y2 + 4
+      ) {
+        return { kind: 'window' as const, id: win.id };
+      }
+    }
+    for (let i = unit.walls.length - 1; i >= 0; i--) {
+      const w = unit.walls[i];
+      if (!w.id) continue;
+      if (pt.x >= w.x - 3 && pt.x <= w.x + w.w + 3 && pt.y >= w.y - 3 && pt.y <= w.y + w.h + 3) {
+        return { kind: 'wall' as const, id: w.id };
       }
     }
     return null;
@@ -1205,49 +1285,305 @@ export default function App() {
     return { x: sx, y: sy, guides };
   };
 
+  const loadRasterInkDataUrl = async (dataUrl: string, fileLabel?: string) => {
+    showToast('正在自動去白底並萃取透明建築墨線層...');
+    const extracted = await extractTransparentInk(dataUrl, 218);
+    const img = await loadImage(extracted.transparentInkDataUrl);
+    inkImgCacheRef.current.set(extracted.transparentInkDataUrl, img);
+
+    const pxPerCm = Math.max(
+      extracted.naturalWidth / 900,
+      extracted.naturalHeight / 680
+    );
+    const iwCm = extracted.naturalWidth / pxPerCm;
+    const ihCm = extracted.naturalHeight / pxPerCm;
+
+    setUnitId('CUSTOM');
+    setUnits((prev) =>
+      prev.map((u) =>
+        u.id === 'CUSTOM'
+          ? {
+              ...u,
+              W: 1000,
+              H: 760,
+              interior: { x: 40, y: 40, w: 920, h: 680 },
+              walls: [],
+              windows: [],
+              columns: [],
+            }
+          : u
+      )
+    );
+    setViewMode('studio3d');
+    setFurniture([]);
+    setCurvedCabinets([]);
+    setTextAnnotations([]);
+    setDimLines([]);
+    setDoors([]);
+    setVectorUnderlay(null);
+    setSelectedId(null);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setCustomInk({
+      originalDataUrl: dataUrl,
+      transparentInkDataUrl: extracted.transparentInkDataUrl,
+      naturalWidth: extracted.naturalWidth,
+      naturalHeight: extracted.naturalHeight,
+      pxPerCm,
+      offsetX: (1000 - iwCm) / 2,
+      offsetY: (760 - ihCm) / 2,
+      opacity: 1,
+      zoneMasks: [],
+    });
+    if (fileLabel) setProjectName(fileLabel);
+    setShowStartHub(false);
+    setIsDirty(true);
+    setMobileDrawer('none');
+    setToolMode('calibrate');
+    setCalibratePts([]);
+    showToast('已去白底！請先點選圖上兩點（如門寬 90cm）完成 1:1 比例校準，或按取消跳過');
+  };
+
+  const applyConvertedVectorPlan = (
+    plan: ReturnType<typeof buildArchFromVectors>,
+    fileLabel: string,
+    startCalibrateAfter = false
+  ) => {
+    setUnitId('CUSTOM');
+    setUnits((prev) =>
+      prev.map((u) =>
+        u.id === 'CUSTOM'
+          ? {
+              ...u,
+              name: `${fileLabel} (向量戶型)`,
+              W: plan.W,
+              H: plan.H,
+              interior: plan.interior,
+              walls: plan.walls,
+              windows: [],
+              columns: [],
+            }
+          : u
+      )
+    );
+    setViewMode('studio3d');
+    setFurniture([]);
+    setCurvedCabinets([]);
+    setCustomInk(null);
+    setVectorUnderlay(plan.underlay);
+    setDoors(plan.doors);
+    setTextAnnotations(plan.texts);
+    setDimLines([]);
+    setSelectedId(null);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setProjectName(fileLabel);
+    setShowStartHub(false);
+    setIsDirty(true);
+    setMobileDrawer('none');
+    if (startCalibrateAfter) {
+      setToolMode('calibrate');
+      setCalibratePts([]);
+      showToast(
+        `已匯入向量檔（${plan.stats.wallCount} 道牆、${plan.stats.doorCount} 扇門），請點兩端點校準 1:1 比例`
+      );
+    } else {
+      setToolMode('select');
+      showToast(
+        `已匯入 1:1 向量戶型！自動辨識 ${plan.stats.wallCount} 道實牆、${plan.stats.doorCount} 扇互動門、${plan.stats.snapCount} 個鎖點`
+      );
+    }
+  };
+
+  const handleConfirmDxf = (unitChoice: DxfUnitChoice) => {
+    if (!pendingCadImport?.textContent) return;
+    const raw = parseDxfText(pendingCadImport.textContent, unitChoice);
+    const label = pendingCadImport.fileName.replace(/\.dxf$/i, '');
+    const plan = buildArchFromVectors(raw, pendingCadImport.fileName, 'dxf');
+    setPendingCadImport(null);
+    applyConvertedVectorPlan(plan, label, false);
+  };
+
+  const handleConfirmPdf = async (
+    scaleRatio: number,
+    startCalibrateAfter: boolean
+  ) => {
+    if (!pendingCadImport?.arrayBuffer) return;
+    const label = pendingCadImport.fileName.replace(/\.pdf$/i, '');
+    const buf = pendingCadImport.arrayBuffer;
+    const fName = pendingCadImport.fileName;
+    setPendingCadImport(null);
+    showToast('正在解析 PDF 向量線段與建築結構...');
+    try {
+      const res = await parseVectorPdf(buf, scaleRatio);
+      if (res.isRasterFallback) {
+        await loadRasterInkDataUrl(res.rasterDataUrl, label);
+        showToast('偵測為掃描影像 PDF，已自動轉為去背墨線圖模式！');
+      } else {
+        const plan = buildArchFromVectors(res.raw, fName, 'pdf');
+        applyConvertedVectorPlan(plan, label, startCalibrateAfter);
+      }
+    } catch {
+      showToast('PDF 解析失敗，請確認檔案未加密或改以 DXF / PNG 匯入');
+    }
+  };
+
+  const handleAutoDetectInkWalls = async () => {
+    if (!customInk) {
+      showToast('請先上傳黑白墨線圖');
+      return;
+    }
+    showToast('正在從墨線圖自動偵測實心牆體與鎖點...');
+    const detected = await detectWallsFromRasterInk(
+      customInk.transparentInkDataUrl,
+      customInk.offsetX,
+      customInk.offsetY,
+      customInk.pxPerCm
+    );
+    if (detected.length === 0) {
+      showToast('未偵測到明顯實心牆段，可使用「畫實牆」手動快速補牆');
+      return;
+    }
+    pushHistory();
+    updateCurrentUnit((u) => ({
+      ...u,
+      walls: [...u.walls, ...detected],
+    }));
+    showToast(`已自動偵測 ${detected.length} 道實牆！現在支援貼牆吸附、鎖點與 2.5D 立體牆`);
+  };
+
+  const applyCalibration = (realCm: number) => {
+    if (calibratePts.length < 2 || realCm <= 5) return;
+    const [p1, p2] = calibratePts;
+    const distCmCurrent = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    if (distCmCurrent < 2) return;
+    const ratio = realCm / distCmCurrent; // target / current
+
+    if (customInk) {
+      const nextPxPerCm = customInk.pxPerCm / ratio;
+      const iwCm = customInk.naturalWidth / nextPxPerCm;
+      const ihCm = customInk.naturalHeight / nextPxPerCm;
+      const nextW = Math.max(900, Math.round(iwCm + 140));
+      const nextH = Math.max(700, Math.round(ihCm + 140));
+      updateCurrentUnit((u) => ({
+        ...u,
+        W: nextW,
+        H: nextH,
+        interior: { x: 40, y: 40, w: nextW - 80, h: nextH - 80 },
+      }));
+      setCustomInk((prev) =>
+        prev
+          ? {
+              ...prev,
+              pxPerCm: nextPxPerCm,
+              offsetX: (nextW - iwCm) / 2,
+              offsetY: (nextH - ihCm) / 2,
+            }
+          : prev
+      );
+    } else if (vectorUnderlay) {
+      // Rescale entire imported vector PDF/DXF geometry uniformly around canvas center!
+      const cx = unit.W / 2;
+      const cy = unit.H / 2;
+      const nextW = Math.max(760, Math.round(unit.W * ratio));
+      const nextH = Math.max(580, Math.round(unit.H * ratio));
+      const ncx = nextW / 2;
+      const ncy = nextH / 2;
+      const mapX = (vx: number) => Math.round((vx - cx) * ratio + ncx);
+      const mapY = (vy: number) => Math.round((vy - cy) * ratio + ncy);
+
+      updateCurrentUnit((u) => ({
+        ...u,
+        W: nextW,
+        H: nextH,
+        interior: {
+          x: mapX(u.interior.x),
+          y: mapY(u.interior.y),
+          w: Math.round(u.interior.w * ratio),
+          h: Math.round(u.interior.h * ratio),
+        },
+        walls: u.walls.map((w) => ({
+          ...w,
+          x: mapX(w.x),
+          y: mapY(w.y),
+          w: Math.max(8, Math.round(w.w * ratio)),
+          h: Math.max(8, Math.round(w.h * ratio)),
+        })),
+        windows: u.windows.map((win) => ({
+          ...win,
+          x1: mapX(win.x1),
+          y1: mapY(win.y1),
+          x2: mapX(win.x2),
+          y2: mapY(win.y2),
+        })),
+      }));
+      setVectorUnderlay((prev) =>
+        prev
+          ? {
+              ...prev,
+              segments: prev.segments.map((s) => ({
+                ...s,
+                x1: mapX(s.x1),
+                y1: mapY(s.y1),
+                x2: mapX(s.x2),
+                y2: mapY(s.y2),
+              })),
+              snapPoints: prev.snapPoints.map((sp) => ({
+                x: mapX(sp.x),
+                y: mapY(sp.y),
+              })),
+            }
+          : prev
+      );
+      setDoors((prev) =>
+        prev.map((d) => ({
+          ...d,
+          hx: mapX(d.hx),
+          hy: mapY(d.hy),
+          w: Math.max(50, Math.round(d.w * ratio)),
+          jamb1: d.jambAxis === 'x' ? mapX(d.jamb1) : mapY(d.jamb1),
+          jamb2: d.jambAxis === 'x' ? mapX(d.jamb2) : mapY(d.jamb2),
+          jambPos: d.jambAxis === 'x' ? mapY(d.jambPos) : mapX(d.jambPos),
+        }))
+      );
+      setTextAnnotations((prev) =>
+        prev.map((t) => ({ ...t, x: mapX(t.x), y: mapY(t.y) }))
+      );
+    }
+
+    setCalibratePts([]);
+    setToolMode('select');
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setIsDirty(true);
+    showToast(`已完成 1:1 比例校準（實測基準 ${realCm} cm）！所有家具圖塊皆精準對應實寸`);
+  };
+
   const handleUploadInk = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const lower = file.name.toLowerCase();
+
+    if (lower.endsWith('.dxf')) {
+      const textContent = await file.text();
+      setPendingCadImport({ kind: 'dxf', fileName: file.name, textContent });
+      e.target.value = '';
+      return;
+    }
+
+    if (lower.endsWith('.pdf')) {
+      const arrayBuffer = await file.arrayBuffer();
+      setPendingCadImport({ kind: 'pdf', fileName: file.name, arrayBuffer });
+      e.target.value = '';
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = async () => {
-      const dataUrl = String(reader.result);
-      showToast('正在自動去白底並萃取透明建築墨線層...');
-      const extracted = await extractTransparentInk(dataUrl, 218);
-      const img = await loadImage(extracted.transparentInkDataUrl);
-      inkImgCacheRef.current.set(extracted.transparentInkDataUrl, img);
-
-      const pxPerCm = Math.max(
-        extracted.naturalWidth / 900,
-        extracted.naturalHeight / 680
+      await loadRasterInkDataUrl(
+        String(reader.result),
+        file.name.replace(/\.[^.]+$/, '')
       );
-      const iwCm = extracted.naturalWidth / pxPerCm;
-      const ihCm = extracted.naturalHeight / pxPerCm;
-
-      setUnitId('CUSTOM');
-      setViewMode('studio3d');
-      setFurniture([]);
-      setCurvedCabinets([]);
-      setTextAnnotations([]);
-      setDimLines([]);
-      setDoors([]);
-      setSelectedId(null);
-      setZoom(1);
-      setPan({ x: 0, y: 0 });
-      setCustomInk({
-        originalDataUrl: dataUrl,
-        transparentInkDataUrl: extracted.transparentInkDataUrl,
-        naturalWidth: extracted.naturalWidth,
-        naturalHeight: extracted.naturalHeight,
-        pxPerCm,
-        offsetX: (1000 - iwCm) / 2,
-        offsetY: (760 - ihCm) / 2,
-        opacity: 1,
-        zoneMasks: [],
-      });
-      setShowStartHub(false);
-      setIsDirty(true);
-      setMobileDrawer('none');
-      showToast('已自動去白底分層！可用「兩點校準」與「魔術棒」填木地板／磁磚');
     };
     reader.readAsDataURL(file);
     e.target.value = '';
@@ -1513,31 +1849,89 @@ export default function App() {
       return;
     }
 
-    // 6. Two-point 1:1 Scale Calibration
+    // 0b. Draw Solid Architectural Wall or Window (drag to create, OSNAP supported!)
+    if (toolMode === 'draw_wall' || toolMode === 'place_window') {
+      const snappedPt = findOsnapPoint(rawPt, false) || rawPt;
+      setDraftWall({
+        x1: Math.round(snappedPt.x),
+        y1: Math.round(snappedPt.y),
+        x2: Math.round(snappedPt.x),
+        y2: Math.round(snappedPt.y),
+        thick: wallThickness,
+        kind: toolMode === 'draw_wall' ? 'wall' : 'window',
+      });
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    // 0c. Place Interactive Door (single click -> auto-aligned 90cm door, clickable to flip hinge/in-out!)
+    if (toolMode === 'place_door') {
+      const snappedPt = findOsnapPoint(rawPt, false) || rawPt;
+      const px = Math.round(snappedPt.x);
+      const py = Math.round(snappedPt.y);
+      // Detect nearest wall orientation so door aligns naturally
+      let horizOpening = true;
+      let nearestDist = 45;
+      for (const w of unit.walls) {
+        const cx = w.x + w.w / 2;
+        const cy = w.y + w.h / 2;
+        const d = Math.hypot(px - cx, py - cy);
+        if (d < nearestDist || (px >= w.x - 16 && px <= w.x + w.w + 16 && py >= w.y - 16 && py <= w.y + w.h + 16)) {
+          nearestDist = d;
+          horizOpening = w.w >= w.h;
+        }
+      }
+      pushHistory();
+      const doorW = 90;
+      const newDoor: ArchDoor = horizOpening
+        ? {
+            id: uid('door'),
+            hx: px - doorW / 2,
+            hy: py,
+            w: doorW,
+            startDeg: 0,
+            endDeg: 90,
+            jambAxis: 'x',
+            jamb1: px - doorW / 2,
+            jamb2: px + doorW / 2,
+            jambPos: py - 6,
+            wallT: 12,
+            ccw: false,
+          }
+        : {
+            id: uid('door'),
+            hx: px,
+            hy: py - doorW / 2,
+            w: doorW,
+            startDeg: 90,
+            endDeg: 0,
+            jambAxis: 'y',
+            jamb1: py - doorW / 2,
+            jamb2: py + doorW / 2,
+            jambPos: px - 6,
+            wallT: 12,
+            ccw: true,
+          };
+      setDoors((prev) => [...prev, newDoor]);
+      setSelectedId(newDoor.id!);
+      setToolMode('select');
+      showToast('已放置互動門扇！可於下方切換左開／右開、內推／外開與門寬');
+      return;
+    }
+
+    // 6. Two-point 1:1 Scale Calibration (Visual Floating Wizard, supports BOTH Raster Ink & Vector PDF/DXF!)
     if (toolMode === 'calibrate') {
-      if (!customInk) {
-        showToast('請先上傳墨線圖再進行 1:1 比例校準');
+      if (!customInk && !vectorUnderlay) {
+        showToast('請先匯入墨線圖、PDF 或 DXF 再進行 1:1 比例校準');
         return;
       }
-      if (calibratePts.length === 0) {
-        setCalibratePts([rawPt]);
+      const snappedPt = findOsnapPoint(rawPt, false) || rawPt;
+      if (calibratePts.length === 0 || calibratePts.length >= 2) {
+        setCalibratePts([snappedPt]);
+        showToast('已鎖定起點，請點選終點（例如同一扇門的另一側或牆角）');
       } else {
-        const p1 = calibratePts[0];
-        const distCmCurrent = Math.hypot(rawPt.x - p1.x, rawPt.y - p1.y);
-        const input = window.prompt(
-          '請輸入這兩點之間的實際建築長度（單位：公分 cm，例如 300）：',
-          '300'
-        );
-        const realCm = Number(input);
-        if (realCm > 10 && distCmCurrent > 5) {
-          const factor = distCmCurrent / realCm;
-          setCustomInk((prev) =>
-            prev ? { ...prev, pxPerCm: prev.pxPerCm * factor } : prev
-          );
-          showToast(`已完成 1:1 比例校準（基準 ${realCm} cm）`);
-        }
-        setCalibratePts([]);
-        setToolMode('select');
+        setCalibratePts([calibratePts[0], snappedPt]);
+        showToast('已選取兩點！請在上方浮動列點選「房門 90cm / 大門 100cm」或輸入實際公分數');
       }
       return;
     }
@@ -1630,6 +2024,11 @@ export default function App() {
       }
     }
 
+    if (hit && (hit.kind === 'wall' || hit.kind === 'window')) {
+      setSelectedId(hit.id);
+      return;
+    }
+
     // Pan canvas
     setSelectedId(null);
     dragRef.current = {
@@ -1650,9 +2049,13 @@ export default function App() {
       const wp = screenToWorld(e.clientX, e.clientY);
       setHoverWorldPt(wp);
 
-      // Update live CAD OSNAP indicator when in Measure or Wall-Cabinet drafting modes!
+      // Update live CAD OSNAP indicator when in Measure, Calibrate, Wall, or Wall-Cabinet drafting modes!
       if (
         toolMode === 'measure' ||
+        toolMode === 'calibrate' ||
+        toolMode === 'draw_wall' ||
+        toolMode === 'place_window' ||
+        toolMode === 'place_door' ||
         toolMode === 'wall_cabinet_i' ||
         toolMode === 'wall_cabinet_l' ||
         toolMode === 'curved_cabinet'
@@ -1660,6 +2063,16 @@ export default function App() {
         setOsnapPoint(findOsnapPoint(wp, toolMode === 'measure'));
       } else if (osnapPoint) {
         setOsnapPoint(null);
+      }
+
+      if (draftWall) {
+        const snapped = findOsnapPoint(wp, false) || wp;
+        setDraftWall((prev) =>
+          prev
+            ? { ...prev, x2: Math.round(snapped.x), y2: Math.round(snapped.y) }
+            : prev
+        );
+        return;
       }
 
       if (toolMode === 'floor_patch' && patchStartRef.current) {
@@ -1773,6 +2186,60 @@ export default function App() {
     ) {
       setOsnapPoint(null);
     }
+    if (draftWall) {
+      const dw = draftWall;
+      setDraftWall(null);
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      const horiz = Math.abs(dw.x2 - dw.x1) >= Math.abs(dw.y2 - dw.y1);
+      const len = Math.round(
+        horiz ? Math.abs(dw.x2 - dw.x1) : Math.abs(dw.y2 - dw.y1)
+      );
+      if (len >= 15) {
+        pushHistory();
+        if (dw.kind === 'wall') {
+          const newWall: ArchWall = {
+            id: uid('wall'),
+            x: Math.round(horiz ? Math.min(dw.x1, dw.x2) : dw.x1 - dw.thick / 2),
+            y: Math.round(horiz ? dw.y1 - dw.thick / 2 : Math.min(dw.y1, dw.y2)),
+            w: horiz ? len : dw.thick,
+            h: horiz ? dw.thick : len,
+            h3d: 96,
+          };
+          updateCurrentUnit((u) => ({ ...u, walls: [...u.walls, newWall] }));
+          setSelectedId(newWall.id!);
+          showToast(`已建立 ${len} cm 實心牆（厚 ${dw.thick} cm），支援貼牆吸附與 2.5D！`);
+        } else {
+          const newWin: ArchWindow = horiz
+            ? {
+                id: uid('win'),
+                x1: Math.round(Math.min(dw.x1, dw.x2)),
+                y1: Math.round(dw.y1 - dw.thick / 2),
+                x2: Math.round(Math.max(dw.x1, dw.x2)),
+                y2: Math.round(dw.y1 - dw.thick / 2),
+                t: dw.thick,
+                horiz: true,
+              }
+            : {
+                id: uid('win'),
+                x1: Math.round(dw.x1 - dw.thick / 2),
+                y1: Math.round(Math.min(dw.y1, dw.y2)),
+                x2: Math.round(dw.x1 - dw.thick / 2),
+                y2: Math.round(Math.max(dw.y1, dw.y2)),
+                t: dw.thick,
+                horiz: false,
+              };
+          updateCurrentUnit((u) => ({ ...u, windows: [...u.windows, newWin] }));
+          setSelectedId(newWin.id!);
+          showToast(`已建立 ${len} cm 標準窗戶`);
+        }
+      }
+      return;
+    }
+
     if (toolMode === 'floor_patch' && patchStartRef.current) {
       const startPt = patchStartRef.current;
       patchStartRef.current = null;
@@ -1896,6 +2363,7 @@ export default function App() {
     showDims,
     showShadows,
     customInk,
+    vectorUnderlay,
     inkImageCache: inkImgCacheRef.current,
   });
 
@@ -1939,6 +2407,14 @@ export default function App() {
   const selectedDoor = useMemo(
     () => doors.find((d, i) => (d.id || `door-${i}`) === selectedId) || null,
     [doors, selectedId]
+  );
+  const selectedWall = useMemo(
+    () => unit.walls.find((w) => w.id && w.id === selectedId) || null,
+    [unit.walls, selectedId]
+  );
+  const selectedWindow = useMemo(
+    () => unit.windows.find((w) => w.id && w.id === selectedId) || null,
+    [unit.windows, selectedId]
   );
 
   const updateSelectedFurniture = (patch: Partial<FurnitureItem>) => {
@@ -1990,6 +2466,12 @@ export default function App() {
     setCurvedCabinets((prev) => prev.filter((c) => c.id !== selectedId));
     setTextAnnotations((prev) => prev.filter((t) => t.id !== selectedId));
     setDimLines((prev) => prev.filter((d) => d.id !== selectedId));
+    setDoors((prev) => prev.filter((d, i) => (d.id || `door-${i}`) !== selectedId));
+    updateCurrentUnit((u) => ({
+      ...u,
+      walls: u.walls.filter((w) => w.id !== selectedId),
+      windows: u.windows.filter((w) => w.id !== selectedId),
+    }));
     setSelectedId(null);
   };
 
@@ -2256,74 +2738,230 @@ export default function App() {
       <div className="h-px bg-[#E5DDD0]" />
 
       <div className="text-[11px] font-bold text-[#85786A] px-1">
-        客戶墨線圖分層
+        圖面匯入與建築補繪
       </div>
       <div className="grid grid-cols-2 gap-1.5">
         <button
           onClick={() => inkFileInputRef.current?.click()}
           className="col-span-2 flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-[#EFE5D7] border border-[#CEB89B] text-[#5B4022] text-[11px] font-bold hover:bg-[#E7DAC6] cursor-pointer"
+          title="支援 AutoCAD (.dxf)、向量 PDF (.pdf) 與黑白墨線圖片"
         >
           <Upload className="w-3.5 h-3.5" />
-          上傳墨線圖去背
+          匯入 DXF / PDF / 圖檔
         </button>
+
         <button
           onClick={() => {
-            if (!customInk) {
-              showToast('請先上傳墨線圖');
+            setToolMode('draw_wall');
+            setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+            setMobileDrawer('none');
+            showToast(`畫實牆（厚 ${wallThickness} cm）：拖曳拉出水平／垂直實心牆`);
+          }}
+          className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border text-[10px] font-semibold cursor-pointer ${
+            toolMode === 'draw_wall'
+              ? 'bg-[#2A241F] text-white border-[#2A241F]'
+              : 'bg-white border-[#E2DACB] text-[#3F362E] hover:bg-[#F5EFE6]'
+          }`}
+        >
+          <span className="text-xs font-black leading-none">▬</span>
+          畫實牆
+        </button>
+
+        <button
+          onClick={() => {
+            setToolMode('place_door');
+            setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+            setMobileDrawer('none');
+            showToast('放互動門：點一下門洞位置即放置可翻轉開向的 90cm 門扇');
+          }}
+          className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border text-[10px] font-semibold cursor-pointer ${
+            toolMode === 'place_door'
+              ? 'bg-[#246D8A] text-white border-[#246D8A]'
+              : 'bg-white border-[#E2DACB] text-[#3F362E] hover:bg-[#F5EFE6]'
+          }`}
+        >
+          <span className="text-xs font-bold leading-none">◔</span>
+          放互動門
+        </button>
+
+        <button
+          onClick={() => {
+            setToolMode('place_window');
+            setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+            setMobileDrawer('none');
+            showToast('放窗戶：拖曳拉出標準雙線玻璃窗');
+          }}
+          className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border text-[10px] font-semibold cursor-pointer ${
+            toolMode === 'place_window'
+              ? 'bg-[#4B6B7A] text-white border-[#4B6B7A]'
+              : 'bg-white border-[#E2DACB] text-[#3F362E] hover:bg-[#F5EFE6]'
+          }`}
+        >
+          <span className="text-xs font-bold leading-none">═</span>
+          放窗戶
+        </button>
+
+        <button
+          onClick={() => {
+            if (!customInk && !vectorUnderlay) {
+              showToast('請先匯入 DXF / PDF / 墨線圖');
               return;
             }
             setToolMode('calibrate');
             setCalibratePts([]);
             setMobileDrawer('none');
-            showToast('請在墨線圖上點選兩個端點進行 1:1 比例校準');
+            showToast('1:1 比例校準：點選圖上兩端點（如門寬 90cm）即可校準');
           }}
           className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border text-[10px] font-semibold cursor-pointer ${
             toolMode === 'calibrate'
               ? 'bg-[#B84A24] text-white border-[#B84A24]'
-              : 'bg-white border-[#E2DACB] text-[#3F362E]'
+              : 'bg-white border-[#E2DACB] text-[#3F362E] hover:bg-[#F5EFE6]'
           }`}
         >
           <Ruler className="w-3.5 h-3.5" />
-          兩點校準
+          1:1 校準
         </button>
-        <button
-          onClick={() => {
-            if (!customInk) {
-              showToast('請先上傳墨線圖');
-              return;
-            }
-            setToolMode('magic_floor');
-            setMobileDrawer('none');
-            showToast('魔術棒：點一下房間空白處自動填木地板分層');
-          }}
-          className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border text-[10px] font-semibold cursor-pointer ${
-            toolMode === 'magic_floor'
-              ? 'bg-[#8A5A2B] text-white border-[#8A5A2B]'
-              : 'bg-white border-[#E2DACB] text-[#3F362E]'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" />
-          魔術填木紋
-        </button>
-        <button
-          onClick={() => {
-            if (!customInk) {
-              showToast('請先上傳墨線圖');
-              return;
-            }
-            setToolMode('magic_tile');
-            setMobileDrawer('none');
-            showToast('魔術棒：點一下廚衛空白處自動填磁磚分層');
-          }}
-          className={`col-span-2 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl border text-[11px] font-semibold cursor-pointer ${
-            toolMode === 'magic_tile'
-              ? 'bg-[#4B6B7A] text-white border-[#4B6B7A]'
-              : 'bg-white border-[#E2DACB] text-[#3F362E]'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" />
-          魔術填廚衛磁磚
-        </button>
+
+        {toolMode === 'draw_wall' && (
+          <div className="col-span-2 flex items-center justify-between gap-1 px-2 py-1.5 rounded-xl bg-[#F3EDE3] border border-[#DED2C0]">
+            <span className="text-[10px] font-bold text-[#6E5B47]">牆厚</span>
+            <div className="flex gap-1">
+              {([12, 15, 20] as const).map((t) => (
+                <button
+                  key={t}
+                  onClick={() => setWallThickness(t)}
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
+                    wallThickness === t
+                      ? 'bg-[#2A241F] text-white'
+                      : 'bg-white text-[#5B5045]'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {customInk && (
+          <>
+            <button
+              onClick={handleAutoDetectInkWalls}
+              className="col-span-2 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl bg-[#2A241F] text-white text-[11px] font-bold hover:opacity-90 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              自動偵測牆體＆鎖點
+            </button>
+            <button
+              onClick={() => {
+                setToolMode('magic_floor');
+                setMobileDrawer('none');
+                showToast('魔術棒：點一下房間空白處自動填木地板分層');
+              }}
+              className={`flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border text-[10px] font-semibold cursor-pointer ${
+                toolMode === 'magic_floor'
+                  ? 'bg-[#8A5A2B] text-white border-[#8A5A2B]'
+                  : 'bg-white border-[#E2DACB] text-[#3F362E]'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              魔術填木紋
+            </button>
+            <button
+              onClick={() => {
+                setToolMode('magic_tile');
+                setMobileDrawer('none');
+                showToast('魔術棒：點一下廚衛空白處自動填磁磚分層');
+              }}
+              className={`flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border text-[10px] font-semibold cursor-pointer ${
+                toolMode === 'magic_tile'
+                  ? 'bg-[#4B6B7A] text-white border-[#4B6B7A]'
+                  : 'bg-white border-[#E2DACB] text-[#3F362E]'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              魔術填磁磚
+            </button>
+            <div className="col-span-2 px-1.5 py-1 rounded-xl bg-[#F3EDE3] space-y-1">
+              <div className="flex justify-between text-[10px] font-semibold text-[#6E5B47]">
+                <span>底圖透明度</span>
+                <span>{Math.round(customInk.opacity * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(customInk.opacity * 100)}
+                onChange={(e) =>
+                  setCustomInk((prev) =>
+                    prev ? { ...prev, opacity: Number(e.target.value) / 100 } : prev
+                  )
+                }
+                className="w-full accent-[#2A241F]"
+              />
+            </div>
+          </>
+        )}
+
+        {vectorUnderlay && (
+          <div className="col-span-2 p-2 rounded-xl bg-[#F3EDE3] border border-[#DED2C0] space-y-1.5 text-[10px]">
+            <div className="flex items-center justify-between font-bold text-[#5B452C]">
+              <span>
+                {vectorUnderlay.sourceType === 'dxf' ? 'CAD 向量底線' : 'PDF 向量底線'}
+              </span>
+              <button
+                onClick={() =>
+                  setVectorUnderlay((prev) =>
+                    prev ? { ...prev, visible: !prev.visible } : prev
+                  )
+                }
+                className="px-1.5 py-0.5 rounded-md bg-white border border-[#D4C7B4] cursor-pointer"
+              >
+                {vectorUnderlay.visible ? '顯示中' : '已隱藏'}
+              </button>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(vectorUnderlay.opacity * 100)}
+              onChange={(e) =>
+                setVectorUnderlay((prev) =>
+                  prev ? { ...prev, opacity: Number(e.target.value) / 100 } : prev
+                )
+              }
+              className="w-full accent-[#2A241F]"
+            />
+            {vectorUnderlay.layers.length > 1 && (
+              <div className="flex flex-wrap gap-1 pt-0.5 max-h-16 overflow-y-auto studio-scroll">
+                {vectorUnderlay.layers.slice(0, 12).map((ly) => {
+                  const isHidden = vectorUnderlay.hiddenLayers.includes(ly);
+                  return (
+                    <button
+                      key={ly}
+                      onClick={() =>
+                        setVectorUnderlay((prev) => {
+                          if (!prev) return prev;
+                          const next = isHidden
+                            ? prev.hiddenLayers.filter((x) => x !== ly)
+                            : [...prev.hiddenLayers, ly];
+                          return { ...prev, hiddenLayers: next };
+                        })
+                      }
+                      className={`px-1.5 py-0.5 rounded-md text-[9px] font-semibold cursor-pointer ${
+                        isHidden
+                          ? 'bg-white/50 text-[#9C9082] line-through'
+                          : 'bg-[#2A241F] text-white'
+                      }`}
+                    >
+                      {ly}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="h-px bg-[#E5DDD0]" />
@@ -2411,7 +3049,7 @@ export default function App() {
       <input
         ref={inkFileInputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp"
+        accept=".dxf,.pdf,image/png,image/jpeg,image/webp"
         className="hidden"
         onChange={handleUploadInk}
       />
@@ -2423,46 +3061,52 @@ export default function App() {
         onChange={handleOpenProjectFile}
       />
 
-      {/* TOP RESPONSIVE TOOLBAR (Consolidated, Zero Duplicates, Logical Grouping) */}
-      <header className="h-[56px] lg:h-[60px] shrink-0 bg-[#FAF8F4] border-b border-[#DDD5C7] px-2.5 lg:px-3.5 flex items-center justify-between gap-2 z-30">
-        {/* GROUP 1 & 2 (Left): Brand + Project Name | Project / Unit / Floor Consolidated Cluster */}
-        <div className="flex items-center gap-2 min-w-0">
-          {/* Brand Logo + Inline Editable Project Name */}
+      {/* TOP RESPONSIVE HORIZONTALLY-SCROLLABLE TOOLBAR (All controls always accessible, zero hiding/overlap!) */}
+      <header className="relative shrink-0 bg-[#FAF8F4] border-b border-[#DDD5C7] z-30">
+        <div
+          onWheel={(e) => {
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+              e.currentTarget.scrollLeft += e.deltaY;
+            }
+          }}
+          className="h-[56px] lg:h-[60px] px-2.5 lg:px-3.5 flex items-center justify-between gap-2.5 overflow-x-auto overflow-y-hidden studio-scroll-x whitespace-nowrap"
+        >
+          {/* GROUP 1 & 2 (Left): Brand + Project Name | Project & Unit Cluster */}
           <div className="flex items-center gap-2 shrink-0">
-            <StudioLogo sheen className="w-8 h-8 lg:w-9 lg:h-9 shrink-0 shadow-xs" />
-            <div className="hidden sm:flex flex-col leading-tight max-w-[130px] lg:max-w-[165px]">
-              <input
-                type="text"
-                value={projectName}
-                onChange={(e) => {
-                  setProjectName(e.target.value);
-                  setIsDirty(true);
-                }}
-                title="點擊直接修改當下專案名稱"
-                className="w-full bg-transparent hover:bg-[#EFEAE0]/70 focus:bg-white border border-transparent focus:border-[#D8CEBE] rounded-md px-1 -ml-1 text-xs font-bold text-[#26201B] outline-none truncate"
-              />
-              <div className="text-[10px] text-[#7D7165] flex items-center gap-1">
-                <span>PlanFlow Studio</span>
-                {isDirty && (
-                  <span className="text-amber-600 font-semibold">• 未存檔</span>
-                )}
+            {/* Brand Logo + Inline Editable Project Name */}
+            <div className="flex items-center gap-2 shrink-0">
+              <StudioLogo sheen className="w-8 h-8 lg:w-9 lg:h-9 shrink-0 shadow-xs" />
+              <div className="flex flex-col leading-tight w-[115px] sm:w-[140px] lg:w-[160px] shrink-0">
+                <input
+                  type="text"
+                  value={projectName}
+                  onChange={(e) => {
+                    setProjectName(e.target.value);
+                    setIsDirty(true);
+                  }}
+                  title="點擊直接修改當下專案名稱"
+                  className="w-full bg-transparent hover:bg-[#EFEAE0]/70 focus:bg-white border border-transparent focus:border-[#D8CEBE] rounded-md px-1 -ml-1 text-xs font-bold text-[#26201B] outline-none truncate"
+                />
+                <div className="text-[10px] text-[#7D7165] flex items-center gap-1">
+                  <span>PlanFlow Studio</span>
+                  {isDirty && (
+                    <span className="text-amber-600 font-semibold">• 未存檔</span>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="hidden sm:block h-5 w-px bg-[#DFD6C7] shrink-0" />
+            <div className="h-5 w-px bg-[#DFD6C7] shrink-0" />
 
-          {/* Unified Project & Unit Dropdown Cluster */}
-          <div className="flex items-center gap-1.5">
-            {/* 1. File / Project Menu (Includes Save .pflow, zero duplicates!) */}
-            <div className="relative">
+            {/* Unified Project & Unit Buttons */}
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 onClick={() => {
                   setFileMenuOpen((v) => !v);
                   setUnitMenuOpen(false);
                 }}
                 title={isDirty ? '檔案管理（有尚未儲存的變更）' : '檔案與專案管理'}
-                className={`relative flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                className={`relative flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition shrink-0 ${
                   fileMenuOpen
                     ? 'bg-[#2A241F] text-[#FAF7F2] border-[#2A241F]'
                     : 'bg-white border-[#D8CEBE] hover:bg-[#F3EDE3] text-[#2A241F]'
@@ -2474,96 +3118,13 @@ export default function App() {
                   <span className="w-2 h-2 rounded-full bg-amber-500 absolute -top-0.5 -right-0.5 ring-2 ring-white" />
                 )}
               </button>
-              {fileMenuOpen && (
-                <div className="absolute left-0 top-full mt-1.5 w-60 bg-[#FAF8F4] border border-[#D8CEBE] rounded-2xl shadow-xl p-1.5 z-50 text-xs space-y-0.5">
-                  {/* Mobile-only project name fallback (hidden on sm+ to avoid duplicating header input) */}
-                  <div className="sm:hidden px-2.5 py-1.5 border-b border-[#EAE2D5] mb-1">
-                    <div className="text-[10px] text-[#8C7E70] mb-0.5">專案名稱</div>
-                    <input
-                      type="text"
-                      value={projectName}
-                      onChange={(e) => {
-                        setProjectName(e.target.value);
-                        setIsDirty(true);
-                      }}
-                      className="w-full bg-white border border-[#DDD5C7] rounded-lg px-2 py-1 text-xs font-bold text-[#2A241F] outline-none"
-                    />
-                  </div>
-                  <button
-                    onClick={handleSaveProjectFile}
-                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-emerald-50/80 hover:bg-emerald-100/80 text-left font-bold text-[#1F4A34] cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Save className="w-4 h-4 text-emerald-700" />
-                      儲存專案檔 (.pflow)
-                    </span>
-                    {isDirty && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500 text-white font-bold">
-                        未存
-                      </span>
-                    )}
-                  </button>
-                  <div className="h-px bg-[#EAE2D5] my-1" />
-                  <button
-                    onClick={handleNewBlankProject}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
-                  >
-                    <FilePlus2 className="w-4 h-4 text-[#8A5A2B]" />
-                    開新空白專案
-                  </button>
-                  <button
-                    onClick={() => {
-                      setFileMenuOpen(false);
-                      projectFileInputRef.current?.click();
-                    }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
-                  >
-                    <FolderOpen className="w-4 h-4 text-[#246D8A]" />
-                    開啟本機舊檔 (.pflow)
-                  </button>
-                  <button
-                    onClick={() => {
-                      setFileMenuOpen(false);
-                      setShowStartHub(true);
-                    }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
-                  >
-                    <Sparkles className="w-4 h-4 text-[#A0703B]" />
-                    開啟啟動大廳 (Start Hub)
-                  </button>
-                  <div className="h-px bg-[#EAE2D5] my-1" />
-                  <button
-                    onClick={() => {
-                      setFileMenuOpen(false);
-                      handleResetSample();
-                    }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4 text-[#8A5A2B]" />
-                    還原此戶型預設範例
-                  </button>
-                  <button
-                    onClick={() => {
-                      setFileMenuOpen(false);
-                      setShowBom(true);
-                    }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
-                  >
-                    <ClipboardList className="w-4 h-4 text-[#5B5045]" />
-                    尺寸台尺清單 (BOM .csv)
-                  </button>
-                </div>
-              )}
-            </div>
 
-            {/* 2. Editable Multi-Unit Manager Dropdown */}
-            <div className="hidden md:block relative">
               <button
                 onClick={() => {
                   setUnitMenuOpen((v) => !v);
                   setFileMenuOpen(false);
                 }}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs cursor-pointer max-w-[195px] transition ${
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs cursor-pointer max-w-[180px] transition shrink-0 ${
                   unitMenuOpen
                     ? 'bg-[#2A241F] text-[#FAF7F2] border-[#2A241F]'
                     : 'bg-[#F2EDE4] hover:bg-[#EAE2D5] border-[#DFD6C7] text-[#2A241F]'
@@ -2575,214 +3136,280 @@ export default function App() {
                 <span className="font-bold truncate">{unit.name}</span>
                 <ChevronDown className="w-3.5 h-3.5 opacity-70 shrink-0" />
               </button>
+            </div>
+          </div>
 
-              {unitMenuOpen && (
-                <div className="absolute left-0 top-full mt-1.5 w-80 bg-[#FAF8F4] border border-[#D8CEBE] rounded-2xl shadow-2xl p-2 z-50 text-xs space-y-1.5">
-                  <div className="flex items-center justify-between px-2 py-1 border-b border-[#EAE2D5]">
-                    <span className="font-bold text-[#6E5B47]">
-                      專案戶型管理 ({units.length})
-                    </span>
-                    <button
-                      onClick={handleAddBlankUnit}
-                      className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#2A241F] text-[#FAF7F2] text-[11px] font-bold hover:opacity-90 cursor-pointer"
-                    >
-                      <Plus className="w-3 h-3" />
-                      新增戶型
-                    </button>
-                  </div>
+          {/* GROUP 3 (Center): 4 Render Style / View Mode Switcher (+ inline Iso Rotate) */}
+          <div className="flex items-center gap-1 bg-[#EFEAE0] p-1 rounded-2xl border border-[#DFD6C7] shrink-0">
+            <span className="text-[11px] font-bold text-[#85786A] pl-2 pr-1 shrink-0">
+              渲染風格
+            </span>
+            <button
+              onClick={() => setViewMode('studio3d')}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition shrink-0 ${
+                viewMode === 'studio3d'
+                  ? 'bg-[#2A241F] text-[#FAF7F2] shadow-xs'
+                  : 'text-[#5B5045] hover:bg-white/70'
+              }`}
+            >
+              ☀️ 暖陽
+            </button>
+            <button
+              onClick={() => setViewMode('modern_luxe')}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition shrink-0 ${
+                viewMode === 'modern_luxe'
+                  ? 'bg-[#2A241F] text-[#FAF7F2] shadow-xs'
+                  : 'text-[#5B5045] hover:bg-white/70'
+              }`}
+              title="沉穩內斂現代輕奢風（純白底圖＋深石灰牆體＋煙燻木紋）"
+            >
+              🖤 沉穩
+            </button>
+            <button
+              onClick={() => setViewMode('watercolor')}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition shrink-0 ${
+                viewMode === 'watercolor'
+                  ? 'bg-[#2A241F] text-[#FAF7F2] shadow-xs'
+                  : 'text-[#5B5045] hover:bg-white/70'
+              }`}
+            >
+              🎨 水彩
+            </button>
+            <button
+              onClick={() => setViewMode('iso')}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition shrink-0 ${
+                viewMode === 'iso'
+                  ? 'bg-[#2A241F] text-[#FAF7F2] shadow-xs'
+                  : 'text-[#5B5045] hover:bg-white/70'
+              }`}
+            >
+              🏠 2.5D
+            </button>
+            {viewMode === 'iso' && (
+              <>
+                <div className="h-4 w-px bg-[#D5C9B6] mx-0.5 shrink-0" />
+                <button
+                  onClick={() => setIsoQuarter((q) => (q + 1) % 4)}
+                  className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-white text-[#5B4126] text-xs font-bold hover:bg-[#FAF7F2] cursor-pointer shadow-2xs shrink-0"
+                  title="旋轉 2.5D 視角 90°"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  <span>換一面</span>
+                </button>
+              </>
+            )}
+          </div>
 
-                  <div className="max-h-72 overflow-y-auto studio-scroll space-y-1">
-                    {units.map((u) => {
-                      const isEditing = editingUnitId === u.id;
-                      const isCurrent = u.id === unitId;
-                      if (isEditing) {
-                        return (
-                          <div
-                            key={u.id}
-                            className="p-2 rounded-xl bg-white border border-[#BFA88B] space-y-1.5"
-                          >
-                            <input
-                              type="text"
-                              value={editUnitName}
-                              onChange={(e) => setEditUnitName(e.target.value)}
-                              placeholder="輸入戶型名稱 (如 A1 戶・3房)"
-                              className="w-full px-2 py-1 rounded-lg border border-[#D8CEBE] bg-[#FAF8F4] font-bold text-xs outline-none"
-                            />
-                            <input
-                              type="text"
-                              value={editUnitSub}
-                              onChange={(e) => setEditUnitSub(e.target.value)}
-                              placeholder="輸入戶型備註 / 坪數說明"
-                              className="w-full px-2 py-1 rounded-lg border border-[#D8CEBE] bg-[#FAF8F4] text-[11px] outline-none"
-                            />
-                            <div className="flex justify-end gap-1.5">
-                              <button
-                                onClick={() => setEditingUnitId(null)}
-                                className="px-2 py-1 rounded-lg bg-[#EFEAE0] text-[#5B5045] font-semibold cursor-pointer"
-                              >
-                                取消
-                              </button>
-                              <button
-                                onClick={() => handleSaveEditUnit(u.id)}
-                                className="px-2.5 py-1 rounded-lg bg-[#2A241F] text-white font-bold cursor-pointer"
-                              >
-                                儲存
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      }
-                      return (
-                        <div
-                          key={u.id}
-                          className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border transition ${
-                            isCurrent
-                              ? 'bg-[#EFE5D7] border-[#C9B396]'
-                              : 'bg-white border-transparent hover:bg-[#F3EDE3]'
-                          }`}
-                        >
-                          <button
-                            onClick={() => switchUnit(u.id)}
-                            className="flex-1 min-w-0 text-left cursor-pointer"
-                          >
-                            <div className="font-bold text-[#2A241F] truncate">
-                              {u.name}
-                            </div>
-                            <div className="text-[10px] text-[#7A6D5F] truncate">
-                              {u.subtitle || '無備註'}
-                            </div>
-                          </button>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              onClick={() => handleStartEditUnit(u)}
-                              className="p-1.5 rounded-lg hover:bg-white text-[#5B5045] cursor-pointer"
-                              title="編輯名稱與備註"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteUnit(u.id)}
-                              className="p-1.5 rounded-lg hover:bg-red-50 text-[#7A6D5F] hover:text-red-600 cursor-pointer"
-                              title="刪除此戶型"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+          {/* GROUP 4 (Right): Undo | Export | Utilities */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              onClick={handleUndo}
+              disabled={history.length === 0}
+              className="flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#DDD5C7] text-[#473E35] hover:bg-[#F3EDE3] disabled:opacity-40 cursor-pointer shrink-0"
+              title="復原上一步 (Ctrl+Z)"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+            </button>
+
+            <div className="h-5 w-px bg-[#DFD6C7] shrink-0" />
+
+            <button
+              onClick={() => setShowExportModal(true)}
+              className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#2A241F] text-[#FAF7F2] text-xs font-bold hover:opacity-90 cursor-pointer shrink-0"
+              title="匯出高解析 PNG 或 Adobe Illustrator 向量圖檔"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>匯出</span>
+            </button>
+
+            <div className="h-5 w-px bg-[#DFD6C7] shrink-0" />
+
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                onClick={() => setShowHelpModal(true)}
+                className="flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#DDD5C7] text-[#8A5A2B] hover:bg-[#F3EDE3] cursor-pointer shrink-0"
+                title="基本使用教學 (幫助)"
+              >
+                <HelpCircle className="w-4 h-4" />
+              </button>
+              <button
+                onClick={toggleFullscreen}
+                className="flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#DDD5C7] text-[#473E35] hover:bg-[#F3EDE3] cursor-pointer shrink-0"
+                title="切換全螢幕"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
         </div>
 
-        {/* GROUP 3 (Center): 4 Render Style / View Mode Switcher (+ inline Iso Rotate) */}
-        <div className="flex items-center gap-0.5 sm:gap-1 bg-[#EFEAE0] p-1 rounded-2xl border border-[#DFD6C7] shrink-0">
-          <span className="hidden xl:inline text-[11px] font-bold text-[#85786A] pl-2 pr-1">
-            渲染風格
-          </span>
-          <button
-            onClick={() => setViewMode('studio3d')}
-            className={`px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold cursor-pointer transition ${
-              viewMode === 'studio3d'
-                ? 'bg-[#2A241F] text-[#FAF7F2] shadow-xs'
-                : 'text-[#5B5045] hover:bg-white/70'
-            }`}
-          >
-            ☀️ <span className="hidden sm:inline">暖陽</span>
-          </button>
-          <button
-            onClick={() => setViewMode('modern_luxe')}
-            className={`px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold cursor-pointer transition ${
-              viewMode === 'modern_luxe'
-                ? 'bg-[#2A241F] text-[#FAF7F2] shadow-xs'
-                : 'text-[#5B5045] hover:bg-white/70'
-            }`}
-            title="沉穩內斂現代輕奢風（純白底圖＋深石灰牆體＋煙燻木紋）"
-          >
-            🖤 <span className="hidden sm:inline">沉穩</span>
-          </button>
-          <button
-            onClick={() => setViewMode('watercolor')}
-            className={`px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold cursor-pointer transition ${
-              viewMode === 'watercolor'
-                ? 'bg-[#2A241F] text-[#FAF7F2] shadow-xs'
-                : 'text-[#5B5045] hover:bg-white/70'
-            }`}
-          >
-            🎨 <span className="hidden sm:inline">水彩</span>
-          </button>
-          <button
-            onClick={() => setViewMode('iso')}
-            className={`px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold cursor-pointer transition ${
-              viewMode === 'iso'
-                ? 'bg-[#2A241F] text-[#FAF7F2] shadow-xs'
-                : 'text-[#5B5045] hover:bg-white/70'
-            }`}
-          >
-            🏠 2.5D
-          </button>
-          {viewMode === 'iso' && (
-            <>
-              <div className="h-4 w-px bg-[#D5C9B6] mx-0.5" />
-              <button
-                onClick={() => setIsoQuarter((q) => (q + 1) % 4)}
-                className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-white text-[#5B4126] text-[11px] sm:text-xs font-bold hover:bg-[#FAF7F2] cursor-pointer shadow-2xs"
-                title="旋轉 2.5D 視角 90°"
-              >
-                <RotateCw className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">換一面</span>
-              </button>
-            </>
-          )}
-        </div>
-
-        {/* GROUP 4 (Right): Undo | Export | Utilities */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          {/* Undo */}
-          <button
-            onClick={handleUndo}
-            disabled={history.length === 0}
-            className="flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#DDD5C7] text-[#473E35] hover:bg-[#F3EDE3] disabled:opacity-40 cursor-pointer"
-            title="復原上一步 (Ctrl+Z)"
-          >
-            <Undo2 className="w-3.5 h-3.5" />
-          </button>
-
-          <div className="hidden sm:block h-5 w-px bg-[#DFD6C7]" />
-
-          {/* Primary Export CTA */}
-          <button
-            onClick={() => setShowExportModal(true)}
-            className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#2A241F] text-[#FAF7F2] text-[11px] sm:text-xs font-bold hover:opacity-90 cursor-pointer"
-            title="匯出高解析 PNG 或 Adobe Illustrator 向量圖檔"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">匯出</span>
-          </button>
-
-          <div className="hidden md:block h-5 w-px bg-[#DFD6C7]" />
-
-          {/* Utility Icons (Help + Fullscreen) */}
-          <div className="flex items-center gap-1">
+        {/* FLOATING DROPDOWNS RENDERED OUTSIDE HORIZONTAL SCROLL CONTAINER SO THEY NEVER CLIP */}
+        {fileMenuOpen && (
+          <div className="fixed left-3 top-[60px] lg:top-[64px] w-60 bg-[#FAF8F4] border border-[#D8CEBE] rounded-2xl shadow-2xl p-1.5 z-50 text-xs space-y-0.5">
             <button
-              onClick={() => setShowHelpModal(true)}
-              className="flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#DDD5C7] text-[#8A5A2B] hover:bg-[#F3EDE3] cursor-pointer"
-              title="基本使用教學 (幫助)"
+              onClick={handleSaveProjectFile}
+              className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-emerald-50/80 hover:bg-emerald-100/80 text-left font-bold text-[#1F4A34] cursor-pointer"
             >
-              <HelpCircle className="w-4 h-4" />
+              <span className="flex items-center gap-2">
+                <Save className="w-4 h-4 text-emerald-700" />
+                儲存專案檔 (.pflow)
+              </span>
+              {isDirty && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500 text-white font-bold">
+                  未存
+                </span>
+              )}
+            </button>
+            <div className="h-px bg-[#EAE2D5] my-1" />
+            <button
+              onClick={handleNewBlankProject}
+              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
+            >
+              <FilePlus2 className="w-4 h-4 text-[#8A5A2B]" />
+              開新空白專案
             </button>
             <button
-              onClick={toggleFullscreen}
-              className="hidden lg:flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#DDD5C7] text-[#473E35] hover:bg-[#F3EDE3] cursor-pointer"
-              title="切換全螢幕"
+              onClick={() => {
+                setFileMenuOpen(false);
+                projectFileInputRef.current?.click();
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
             >
-              <Maximize2 className="w-3.5 h-3.5" />
+              <FolderOpen className="w-4 h-4 text-[#246D8A]" />
+              開啟本機舊檔 (.pflow)
+            </button>
+            <button
+              onClick={() => {
+                setFileMenuOpen(false);
+                setShowStartHub(true);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4 text-[#A0703B]" />
+              開啟啟動大廳 (Start Hub)
+            </button>
+            <div className="h-px bg-[#EAE2D5] my-1" />
+            <button
+              onClick={() => {
+                setFileMenuOpen(false);
+                handleResetSample();
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4 text-[#8A5A2B]" />
+              還原此戶型預設範例
+            </button>
+            <button
+              onClick={() => {
+                setFileMenuOpen(false);
+                setShowBom(true);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
+            >
+              <ClipboardList className="w-4 h-4 text-[#5B5045]" />
+              尺寸台尺清單 (BOM .csv)
             </button>
           </div>
-        </div>
+        )}
+
+        {unitMenuOpen && (
+          <div className="fixed left-3 sm:left-48 top-[60px] lg:top-[64px] w-80 max-w-[92vw] bg-[#FAF8F4] border border-[#D8CEBE] rounded-2xl shadow-2xl p-2 z-50 text-xs space-y-1.5">
+            <div className="flex items-center justify-between px-2 py-1 border-b border-[#EAE2D5]">
+              <span className="font-bold text-[#6E5B47]">
+                專案戶型管理 ({units.length})
+              </span>
+              <button
+                onClick={handleAddBlankUnit}
+                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#2A241F] text-[#FAF7F2] text-[11px] font-bold hover:opacity-90 cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                新增戶型
+              </button>
+            </div>
+
+            <div className="max-h-72 overflow-y-auto studio-scroll space-y-1">
+              {units.map((u) => {
+                const isEditing = editingUnitId === u.id;
+                const isCurrent = u.id === unitId;
+                if (isEditing) {
+                  return (
+                    <div
+                      key={u.id}
+                      className="p-2 rounded-xl bg-white border border-[#BFA88B] space-y-1.5"
+                    >
+                      <input
+                        type="text"
+                        value={editUnitName}
+                        onChange={(e) => setEditUnitName(e.target.value)}
+                        placeholder="輸入戶型名稱 (如 A1 戶・3房)"
+                        className="w-full px-2 py-1 rounded-lg border border-[#D8CEBE] bg-[#FAF8F4] font-bold text-xs outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={editUnitSub}
+                        onChange={(e) => setEditUnitSub(e.target.value)}
+                        placeholder="輸入戶型備註 / 坪數說明"
+                        className="w-full px-2 py-1 rounded-lg border border-[#D8CEBE] bg-[#FAF8F4] text-[11px] outline-none"
+                      />
+                      <div className="flex justify-end gap-1.5">
+                        <button
+                          onClick={() => setEditingUnitId(null)}
+                          className="px-2 py-1 rounded-lg bg-[#EFEAE0] text-[#5B5045] font-semibold cursor-pointer"
+                        >
+                          取消
+                        </button>
+                        <button
+                          onClick={() => handleSaveEditUnit(u.id)}
+                          className="px-2.5 py-1 rounded-lg bg-[#2A241F] text-white font-bold cursor-pointer"
+                        >
+                          儲存
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <div
+                    key={u.id}
+                    className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border transition ${
+                      isCurrent
+                        ? 'bg-[#EFE5D7] border-[#C9B396]'
+                        : 'bg-white border-transparent hover:bg-[#F3EDE3]'
+                    }`}
+                  >
+                    <button
+                      onClick={() => switchUnit(u.id)}
+                      className="flex-1 min-w-0 text-left cursor-pointer"
+                    >
+                      <div className="font-bold text-[#2A241F] truncate">
+                        {u.name}
+                      </div>
+                      <div className="text-[10px] text-[#7A6D5F] truncate">
+                        {u.subtitle || '無備註'}
+                      </div>
+                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        onClick={() => handleStartEditUnit(u)}
+                        className="p-1.5 rounded-lg hover:bg-white text-[#5B5045] cursor-pointer"
+                        title="編輯名稱與備註"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteUnit(u.id)}
+                        className="p-1.5 rounded-lg hover:bg-red-50 text-[#7A6D5F] hover:text-red-600 cursor-pointer"
+                        title="刪除此戶型"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </header>
 
       {/* MAIN RESPONSIVE WORKSPACE */}
@@ -2879,6 +3506,62 @@ export default function App() {
                 : 'cursor-crosshair'
             }`}
           />
+
+          {/* TOP-CENTER 1:1 CALIBRATION WIZARD BAR */}
+          {toolMode === 'calibrate' && (
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-2 px-3.5 py-2 rounded-2xl bg-[#2A241F] text-[#FAF7F2] shadow-xl text-xs z-20 max-w-[94%]">
+              <Ruler className="w-4 h-4 text-amber-400 shrink-0" />
+              {calibratePts.length < 2 ? (
+                <span>
+                  {calibratePts.length === 0
+                    ? '1:1 比例校準：請點選起點（建議選房門寬或已知牆長）'
+                    : '已鎖定起點，請點選終點'}
+                </span>
+              ) : (
+                <>
+                  <span className="font-semibold text-amber-300">這兩點實際長度：</span>
+                  {[
+                    { cm: 90, label: '房門 90' },
+                    { cm: 100, label: '大門 100' },
+                    { cm: 300, label: '牆 300' },
+                  ].map((preset) => (
+                    <button
+                      key={preset.cm}
+                      onClick={() => applyCalibration(preset.cm)}
+                      className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 font-bold cursor-pointer"
+                    >
+                      {preset.label}cm
+                    </button>
+                  ))}
+                  <div className="flex items-center gap-1">
+                    <FreeNumberInput
+                      value={calibrateTargetCm}
+                      min={10}
+                      max={3000}
+                      onCommit={(val) => setCalibrateTargetCm(val)}
+                      className="w-16 px-2 py-0.5 rounded-lg bg-white text-[#2A241F] font-mono font-bold text-center outline-none"
+                    />
+                    <span>cm</span>
+                    <button
+                      onClick={() => applyCalibration(calibrateTargetCm)}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+                    >
+                      套用
+                    </button>
+                  </div>
+                </>
+              )}
+              <button
+                onClick={() => {
+                  setCalibratePts([]);
+                  setToolMode('select');
+                }}
+                className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
+              >
+                取消
+              </button>
+            </div>
+          )}
 
           {/* TOP-CENTER CONTEXT BAR FOR CURVED / WALL CABINET DRAFTING */}
           {toolMode === 'curved_cabinet' && (
@@ -3501,6 +4184,31 @@ export default function App() {
                   className="w-14 px-1.5 py-0.5 rounded-lg border border-[#D8CEBE] font-mono text-center bg-[#FAF8F4]"
                 />
               </label>
+              <button
+                onClick={deleteSelected}
+                className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
+                title="刪除此門扇"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* BOTTOM-CENTER FLOATING PROPERTY PANEL: SELECTED CUSTOM WALL / WINDOW */}
+          {(selectedWall || selectedWindow) && viewMode !== 'iso' && (
+            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-white/96 backdrop-blur-md border border-[#D8CEBE] rounded-2xl shadow-xl px-4 py-2 flex items-center gap-3 text-xs z-20">
+              <span className="font-bold text-[#2A241F]">
+                {selectedWall
+                  ? `建築實牆 (${Math.max(selectedWall.w, selectedWall.h)} × 厚 ${Math.min(selectedWall.w, selectedWall.h)} cm)`
+                  : `標準窗戶 (${Math.round(Math.hypot(selectedWindow!.x2 - selectedWindow!.x1, selectedWindow!.y2 - selectedWindow!.y1))} cm)`}
+              </span>
+              <button
+                onClick={deleteSelected}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 font-bold cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                刪除
+              </button>
             </div>
           )}
 
@@ -4020,6 +4728,16 @@ export default function App() {
           onSaveProject={handleSaveProjectFile}
           onOpenBom={() => setShowBom(true)}
           onClose={() => setShowExportModal(false)}
+        />
+      )}
+
+      {/* CAD (.dxf) & VECTOR PDF IMPORT SETTINGS MODAL */}
+      {pendingCadImport && (
+        <CadImportModal
+          pending={pendingCadImport}
+          onConfirmDxf={handleConfirmDxf}
+          onConfirmPdf={handleConfirmPdf}
+          onClose={() => setPendingCadImport(null)}
         />
       )}
 

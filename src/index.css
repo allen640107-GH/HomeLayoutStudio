@@ -33,6 +33,23 @@
   background: rgba(120, 108, 96, 0.45);
 }
 
+/* 上方選單列水平順滑捲動（不遮擋、不重疊、細緻捲動條） */
+.studio-scroll-x {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 108, 96, 0.28) transparent;
+}
+.studio-scroll-x::-webkit-scrollbar {
+  height: 3px;
+}
+.studio-scroll-x::-webkit-scrollbar-track {
+  background: transparent;
+}
+.studio-scroll-x::-webkit-scrollbar-thumb {
+  background: rgba(120, 108, 96, 0.28);
+  border-radius: 999px;
+}
+
 /* Splash Loader Logo Stroke & Progress Shimmer */
 @keyframes pfDraw {
   from {
