@@ -47,12 +47,25 @@ export function StartHubModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#1F1A16]/45 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-[#FAF8F4] border border-[#DDD5C7] rounded-3xl shadow-2xl max-w-xl w-full overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-[#231D18]/28 backdrop-blur-[6px] flex items-center justify-center p-4">
+      <div className="relative bg-[#FAF8F4]/86 backdrop-blur-xl border border-white/70 ring-1 ring-[#D8CEBE]/80 rounded-3xl shadow-2xl max-w-xl w-full overflow-hidden">
+        {/* Subtle Translucent Architectural Blueprint Watermark Texture */}
+        <svg
+          className="pointer-events-none absolute -right-10 -bottom-10 w-64 h-64 opacity-[0.07]"
+          viewBox="0 0 200 200"
+          fill="none"
+        >
+          <rect x="20" y="20" width="160" height="160" stroke="#4A3D30" strokeWidth="2" />
+          <line x1="20" y1="95" x2="180" y2="95" stroke="#4A3D30" strokeWidth="1.5" />
+          <line x1="105" y1="20" x2="105" y2="180" stroke="#4A3D30" strokeWidth="1.5" />
+          <path d="M105 95 A45 45 0 0 1 150 140" stroke="#4A3D30" strokeWidth="1.4" strokeDasharray="5 4" />
+          <circle cx="62" cy="58" r="22" stroke="#4A3D30" strokeWidth="1.2" />
+        </svg>
+
         {/* Header */}
-        <div className="px-6 py-5 border-b border-[#E5DDD0] flex items-center justify-between bg-gradient-to-r from-[#FAF8F4] to-[#F3EDE3]">
+        <div className="relative px-6 py-5 border-b border-[#E5DDD0]/80 flex items-center justify-between bg-gradient-to-r from-white/65 to-[#F3EDE3]/65">
           <div className="flex items-center gap-3">
-            <StudioLogo className="w-11 h-11 shadow-sm" />
+            <StudioLogo sheen className="w-11 h-11 shadow-sm" />
             <div>
               <h2 className="text-lg font-bold tracking-tight text-[#26201B]">
                 PlanFlow <span className="font-medium text-[#8C6438]">Studio</span>
@@ -71,7 +84,7 @@ export function StartHubModal({
           </button>
         </div>
 
-        <div className="p-6 space-y-4">
+        <div className="relative p-6 space-y-4">
           {/* Auto-Saved Draft Recovery Banner */}
           {draft && (
             <button
@@ -101,7 +114,7 @@ export function StartHubModal({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <button
               onClick={onNewBlank}
-              className="p-4 rounded-2xl bg-white border border-[#E2DACB] hover:border-[#A8865C] hover:shadow-md flex flex-col items-start gap-2 text-left transition cursor-pointer"
+              className="p-4 rounded-2xl bg-white/75 backdrop-blur-sm border border-[#E2DACB] hover:bg-white hover:border-[#A8865C] hover:shadow-md flex flex-col items-start gap-2 text-left transition cursor-pointer"
             >
               <div className="w-9 h-9 rounded-xl bg-[#F5EFE6] text-[#8A5A2B] flex items-center justify-center">
                 <FilePlus2 className="w-5 h-5" />
@@ -118,7 +131,7 @@ export function StartHubModal({
 
             <button
               onClick={onUploadInk}
-              className="p-4 rounded-2xl bg-white border border-[#E2DACB] hover:border-[#A8865C] hover:shadow-md flex flex-col items-start gap-2 text-left transition cursor-pointer"
+              className="p-4 rounded-2xl bg-white/75 backdrop-blur-sm border border-[#E2DACB] hover:bg-white hover:border-[#A8865C] hover:shadow-md flex flex-col items-start gap-2 text-left transition cursor-pointer"
             >
               <div className="w-9 h-9 rounded-xl bg-[#EFE5D7] text-[#6E4922] flex items-center justify-center">
                 <Upload className="w-5 h-5" />
@@ -135,7 +148,7 @@ export function StartHubModal({
 
             <button
               onClick={onOpenProjectFile}
-              className="p-4 rounded-2xl bg-white border border-[#E2DACB] hover:border-[#246D8A] hover:shadow-md flex flex-col items-start gap-2 text-left transition cursor-pointer"
+              className="p-4 rounded-2xl bg-white/75 backdrop-blur-sm border border-[#E2DACB] hover:bg-white hover:border-[#246D8A] hover:shadow-md flex flex-col items-start gap-2 text-left transition cursor-pointer"
             >
               <div className="w-9 h-9 rounded-xl bg-[#E7EFF3] text-[#246D8A] flex items-center justify-center">
                 <FolderOpen className="w-5 h-5" />

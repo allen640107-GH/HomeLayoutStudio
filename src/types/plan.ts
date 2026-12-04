@@ -261,6 +261,7 @@ export interface AtelierProjectFile {
   savedAt: string;
   projectName: string;
   unitId: string;
+  units?: UnitPreset[];
   floorMat: FloorMaterial;
   tileMat: TileMaterial;
   roomMaterials: Record<string, SurfaceMaterial>;

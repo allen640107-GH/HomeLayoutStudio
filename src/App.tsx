@@ -11,6 +11,8 @@ import {
   Maximize2,
   MousePointer2,
   Paintbrush,
+  Pencil,
+  Plus,
   RotateCcw,
   RotateCw,
   Ruler,
@@ -163,10 +165,17 @@ export default function App() {
   });
 
   const [projectName, setProjectName] = useState<string>('我的新專案');
+  const [units, setUnits] = useState<UnitPreset[]>(() =>
+    UNIT_PRESETS.map((u) => ({ ...u }))
+  );
   const [unitId, setUnitId] = useState<string>('CUSTOM');
+  const [unitMenuOpen, setUnitMenuOpen] = useState<boolean>(false);
+  const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
+  const [editUnitName, setEditUnitName] = useState<string>('');
+  const [editUnitSub, setEditUnitSub] = useState<string>('');
   const unit = useMemo(
-    () => UNIT_PRESETS.find((u) => u.id === unitId) || UNIT_PRESETS[2],
-    [unitId]
+    () => units.find((u) => u.id === unitId) || units[0] || UNIT_PRESETS[2],
+    [units, unitId]
   );
 
   const [viewMode, setViewMode] = useState<ViewMode>('studio3d');
@@ -277,10 +286,10 @@ export default function App() {
   }, []);
 
   const switchUnit = (nextId: string) => {
-    const next = UNIT_PRESETS.find((u) => u.id === nextId);
+    const next = units.find((u) => u.id === nextId);
     if (!next) return;
     setUnitId(nextId);
-    setProjectName(nextId === 'CUSTOM' ? '我的新專案' : `${next.code}-家配提案`);
+    setUnitMenuOpen(false);
     setFurniture(next.sampleFurniture.map((f) => ({ ...f })));
     setCurvedCabinets(
       next.sampleCurvedCabinets.map((c) => ({
@@ -301,9 +310,100 @@ export default function App() {
     setCalibratePts([]);
     setZoom(1);
     setPan({ x: 0, y: 0 });
-    if (nextId === 'CUSTOM') {
+    if (next.walls.length === 0) {
       setViewMode('studio3d');
     }
+  };
+
+  const handleAddBlankUnit = () => {
+    const newId = uid('unit');
+    const newUnit: UnitPreset = {
+      id: newId,
+      projectId: 'proj-custom',
+      code: `自訂戶型 ${units.length + 1}`,
+      name: `新空白戶型 ${units.length + 1}`,
+      subtitle: '自訂備註（可點編輯修改）',
+      pingSummary: '自訂戶型・1:1 公分畫布',
+      W: 1000,
+      H: 760,
+      interior: { x: 40, y: 40, w: 920, h: 680 },
+      roomZones: [],
+      tiles: [],
+      walls: [],
+      columns: [],
+      shafts: [],
+      windows: [],
+      doors: [],
+      labels: [],
+      dims: [],
+      sampleFurniture: [],
+      sampleCurvedCabinets: [],
+    };
+    setUnits((prev) => [...prev, newUnit]);
+    setUnitId(newId);
+    setFurniture([]);
+    setCurvedCabinets([]);
+    setTextAnnotations([]);
+    setDimLines([]);
+    setDoors([]);
+    setRoomMaterials({});
+    setCustomPatches([]);
+    setCustomInk(null);
+    setViewMode('studio3d');
+    setIsDirty(true);
+    setEditingUnitId(newId);
+    setEditUnitName(newUnit.name);
+    setEditUnitSub(newUnit.subtitle);
+    showToast('已新增空白戶型，可直接編輯名稱與備註');
+  };
+
+  const handleStartEditUnit = (u: UnitPreset) => {
+    setEditingUnitId(u.id);
+    setEditUnitName(u.name);
+    setEditUnitSub(u.subtitle);
+  };
+
+  const handleSaveEditUnit = (id: string) => {
+    const cleanName = editUnitName.trim() || '未命名戶型';
+    const cleanSub = editUnitSub.trim();
+    setUnits((prev) =>
+      prev.map((u) =>
+        u.id === id
+          ? {
+              ...u,
+              name: cleanName,
+              code: cleanName.slice(0, 8),
+              subtitle: cleanSub,
+              pingSummary: cleanSub || u.pingSummary,
+            }
+          : u
+      )
+    );
+    setEditingUnitId(null);
+    setIsDirty(true);
+    showToast(`已更新戶型：${cleanName}`);
+  };
+
+  const handleDeleteUnit = (id: string) => {
+    if (units.length <= 1) {
+      showToast('專案至少需保留 1 個戶型');
+      return;
+    }
+    const target = units.find((u) => u.id === id);
+    if (!window.confirm(`確定要刪除戶型「${target?.name || ''}」嗎？`)) return;
+    const remaining = units.filter((u) => u.id !== id);
+    setUnits(remaining);
+    setIsDirty(true);
+    if (unitId === id) {
+      const next = remaining[0];
+      setUnitId(next.id);
+      setFurniture(next.sampleFurniture.map((f) => ({ ...f })));
+      setCurvedCabinets([]);
+      setTextAnnotations([]);
+      setDimLines(buildInitialDims(next));
+      setDoors(buildInitialDoors(next));
+    }
+    showToast(`已刪除戶型：${target?.name || ''}`);
   };
 
   // --- BEFOREUNLOAD WARNING (Prevent losing unsaved edits!) ---
@@ -327,6 +427,7 @@ export default function App() {
         savedAt: new Date().toISOString(),
         projectName,
         unitId,
+        units,
         floorMat,
         tileMat,
         roomMaterials,
@@ -385,6 +486,9 @@ export default function App() {
           const mImg = await loadImage(zm.maskDataUrl);
           inkImgCacheRef.current.set(zm.maskDataUrl, mImg);
         }
+      }
+      if (parsed.units && parsed.units.length > 0) {
+        setUnits(parsed.units);
       }
       setUnitId(parsed.unitId || 'CUSTOM');
       setProjectName(parsed.projectName || fallbackName || '未命名專案');
@@ -454,6 +558,7 @@ export default function App() {
       savedAt: new Date().toISOString(),
       projectName,
       unitId,
+      units,
       floorMat,
       tileMat,
       roomMaterials,
@@ -1075,6 +1180,7 @@ export default function App() {
   // --- CANVAS POINTER HANDLERS ---
   const handlePointerDown = async (e: React.PointerEvent<HTMLCanvasElement>) => {
     setFileMenuOpen(false);
+    setUnitMenuOpen(false);
     if (viewMode === 'iso') {
       dragRef.current = {
         kind: 'pan',
@@ -2082,22 +2188,39 @@ export default function App() {
 
       {/* TOP RESPONSIVE TILE BAR */}
       <header className="h-[56px] lg:h-[60px] shrink-0 bg-[#FAF8F4] border-b border-[#DDD5C7] px-2.5 lg:px-3 flex items-center justify-between gap-1.5 lg:gap-2 z-30">
-        {/* Left: Original Designed SVG Logo + Brand + File Menu (.pflow) + Unit Switcher */}
+        {/* Left: Sheen Logo + Current Project Name + File Menu + Editable Unit Manager */}
         <div className="flex items-center gap-2 min-w-0">
           <div className="flex items-center gap-2 shrink-0">
-            <StudioLogo className="w-8 h-8 lg:w-9 lg:h-9 shrink-0 shadow-xs" />
-            <div className="hidden 2xl:block leading-tight mr-0.5">
-              <div className="text-sm font-bold tracking-tight text-[#26201B]">
-                PlanFlow <span className="font-medium text-[#8C6438]">Studio</span>
+            <StudioLogo sheen className="w-8 h-8 lg:w-9 lg:h-9 shrink-0 shadow-xs" />
+            <div className="hidden sm:flex flex-col leading-tight max-w-[140px] lg:max-w-[175px]">
+              <div className="flex items-center gap-1">
+                <input
+                  type="text"
+                  value={projectName}
+                  onChange={(e) => {
+                    setProjectName(e.target.value);
+                    setIsDirty(true);
+                  }}
+                  title="點擊直接修改當下專案名稱"
+                  className="w-full bg-transparent hover:bg-[#EFEAE0]/70 focus:bg-white border border-transparent focus:border-[#D8CEBE] rounded-md px-1 -ml-1 text-xs font-bold text-[#26201B] outline-none truncate"
+                />
               </div>
-              <div className="text-[10px] text-[#7D7165]">1:1 彩色空間配置</div>
+              <div className="text-[10px] text-[#7D7165] flex items-center gap-1">
+                <span>PlanFlow Studio</span>
+                {isDirty && (
+                  <span className="text-amber-600 font-semibold">• 未存檔</span>
+                )}
+              </div>
             </div>
           </div>
 
           {/* Project File Dropdown Menu */}
           <div className="relative">
             <button
-              onClick={() => setFileMenuOpen((v) => !v)}
+              onClick={() => {
+                setFileMenuOpen((v) => !v);
+                setUnitMenuOpen(false);
+              }}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-[#D8CEBE] hover:bg-[#F3EDE3] text-xs font-bold text-[#2A241F] cursor-pointer"
             >
               <span>檔案</span>
@@ -2173,21 +2296,122 @@ export default function App() {
             )}
           </div>
 
-          <div className="hidden md:flex items-center gap-1.5 bg-[#F2EDE4] p-1 rounded-xl border border-[#DFD6C7]">
-            <span className="text-[11px] font-bold text-[#7A6B5C] pl-1.5">
-              戶型
-            </span>
-            <select
-              value={unitId}
-              onChange={(e) => switchUnit(e.target.value)}
-              className="bg-white border border-[#D8CEBE] rounded-lg px-2 py-1 text-xs font-bold text-[#2A241F] cursor-pointer outline-none max-w-[180px]"
+          {/* Editable Multi-Unit Manager Dropdown */}
+          <div className="hidden md:block relative">
+            <button
+              onClick={() => {
+                setUnitMenuOpen((v) => !v);
+                setFileMenuOpen(false);
+              }}
+              className="flex items-center gap-1.5 bg-[#F2EDE4] hover:bg-[#EAE2D5] px-2.5 py-1.5 rounded-xl border border-[#DFD6C7] text-xs cursor-pointer max-w-[210px]"
             >
-              {UNIT_PRESETS.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-            </select>
+              <span className="text-[11px] font-bold text-[#7A6B5C] shrink-0">
+                戶型
+              </span>
+              <span className="font-bold text-[#2A241F] truncate">
+                {unit.name}
+              </span>
+              <ChevronDown className="w-3.5 h-3.5 text-[#7A6B5C] shrink-0" />
+            </button>
+
+            {unitMenuOpen && (
+              <div className="absolute left-0 top-full mt-1.5 w-80 bg-[#FAF8F4] border border-[#D8CEBE] rounded-2xl shadow-2xl p-2 z-50 text-xs space-y-1.5">
+                <div className="flex items-center justify-between px-2 py-1 border-b border-[#EAE2D5]">
+                  <span className="font-bold text-[#6E5B47]">
+                    專案戶型管理 ({units.length})
+                  </span>
+                  <button
+                    onClick={handleAddBlankUnit}
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#2A241F] text-[#FAF7F2] text-[11px] font-bold hover:opacity-90 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    新增戶型
+                  </button>
+                </div>
+
+                <div className="max-h-72 overflow-y-auto studio-scroll space-y-1">
+                  {units.map((u) => {
+                    const isEditing = editingUnitId === u.id;
+                    const isCurrent = u.id === unitId;
+                    if (isEditing) {
+                      return (
+                        <div
+                          key={u.id}
+                          className="p-2 rounded-xl bg-white border border-[#BFA88B] space-y-1.5"
+                        >
+                          <input
+                            type="text"
+                            value={editUnitName}
+                            onChange={(e) => setEditUnitName(e.target.value)}
+                            placeholder="輸入戶型名稱 (如 A1 戶・3房)"
+                            className="w-full px-2 py-1 rounded-lg border border-[#D8CEBE] bg-[#FAF8F4] font-bold text-xs outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={editUnitSub}
+                            onChange={(e) => setEditUnitSub(e.target.value)}
+                            placeholder="輸入戶型備註 / 坪數說明"
+                            className="w-full px-2 py-1 rounded-lg border border-[#D8CEBE] bg-[#FAF8F4] text-[11px] outline-none"
+                          />
+                          <div className="flex justify-end gap-1.5">
+                            <button
+                              onClick={() => setEditingUnitId(null)}
+                              className="px-2 py-1 rounded-lg bg-[#EFEAE0] text-[#5B5045] font-semibold cursor-pointer"
+                            >
+                              取消
+                            </button>
+                            <button
+                              onClick={() => handleSaveEditUnit(u.id)}
+                              className="px-2.5 py-1 rounded-lg bg-[#2A241F] text-white font-bold cursor-pointer"
+                            >
+                              儲存
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div
+                        key={u.id}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border transition ${
+                          isCurrent
+                            ? 'bg-[#EFE5D7] border-[#C9B396]'
+                            : 'bg-white border-transparent hover:bg-[#F3EDE3]'
+                        }`}
+                      >
+                        <button
+                          onClick={() => switchUnit(u.id)}
+                          className="flex-1 min-w-0 text-left cursor-pointer"
+                        >
+                          <div className="font-bold text-[#2A241F] truncate">
+                            {u.name}
+                          </div>
+                          <div className="text-[10px] text-[#7A6D5F] truncate">
+                            {u.subtitle || '無備註'}
+                          </div>
+                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            onClick={() => handleStartEditUnit(u)}
+                            className="p-1.5 rounded-lg hover:bg-white text-[#5B5045] cursor-pointer"
+                            title="編輯名稱與備註"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteUnit(u.id)}
+                            className="p-1.5 rounded-lg hover:bg-red-50 text-[#7A6D5F] hover:text-red-600 cursor-pointer"
+                            title="刪除此戶型"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="hidden xl:flex items-center gap-1.5">
@@ -2893,7 +3117,7 @@ export default function App() {
                         }}
                         className="w-full bg-white border border-[#D8CEBE] rounded-xl px-3 py-2 font-bold text-[#2A241F]"
                       >
-                        {UNIT_PRESETS.map((u) => (
+                        {units.map((u) => (
                           <option key={u.id} value={u.id}>
                             {u.name}
                           </option>
