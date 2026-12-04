@@ -341,12 +341,17 @@ export function setShadow(
   blur: number,
   ox: number,
   oy: number,
-  alpha = 0.26
+  alpha = 0.26,
+  cool = false
 ) {
-  ctx.shadowColor = `rgba(42, 31, 20, ${alpha})`;
-  ctx.shadowBlur = blur;
-  ctx.shadowOffsetX = ox;
-  ctx.shadowOffsetY = oy;
+  const m = ctx.getTransform();
+  const sx = Math.hypot(m.a, m.b) || 1;
+  ctx.shadowColor = cool
+    ? `rgba(22, 26, 30, ${alpha})`
+    : `rgba(38, 26, 16, ${alpha})`;
+  ctx.shadowBlur = blur * sx;
+  ctx.shadowOffsetX = ox * sx;
+  ctx.shadowOffsetY = oy * sx;
 }
 
 export function noShadow(ctx: CanvasRenderingContext2D) {
@@ -1867,7 +1872,14 @@ export function drawCurvedCabinet(
 ) {
   if (cab.points.length < 2) return;
   ctx.save();
-  setShadow(ctx, 12, 4, 6, 0.24);
+  setShadow(
+    ctx,
+    style === 'watercolor' ? 7 : 15,
+    style === 'watercolor' ? 3 : 6,
+    style === 'watercolor' ? 4 : 8.5,
+    style === 'watercolor' ? 0.16 : 0.34,
+    style === 'modern_luxe'
+  );
 
   ctx.lineJoin = cab.cornerRadius > 0 ? 'round' : 'miter';
   ctx.lineCap = 'butt';

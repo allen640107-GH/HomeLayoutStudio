@@ -37,6 +37,17 @@ import {
 
 const Z_ORDER = { rug: 0, chair: 1, furniture: 2, table: 3, decor: 4 };
 
+// Reusable offscreen buffer for pixel-accurate furniture silhouette shadows & modern_luxe filtering
+let furnOffCanvas: HTMLCanvasElement | null = null;
+function getFurnOffCanvas(w: number, h: number): HTMLCanvasElement {
+  if (!furnOffCanvas) {
+    furnOffCanvas = document.createElement('canvas');
+  }
+  if (furnOffCanvas.width !== w) furnOffCanvas.width = w;
+  if (furnOffCanvas.height !== h) furnOffCanvas.height = h;
+  return furnOffCanvas;
+}
+
 export function drawBevelWall(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -48,7 +59,7 @@ export function drawBevelWall(
   ctx.save();
   if (style === 'modern_luxe') {
     // Reference editorial architectural style: solid refined slate-charcoal walls with crisp drop shadow
-    setShadow(ctx, 10, 3, 5, 0.24);
+    setShadow(ctx, 16, 6, 9, 0.36, true);
     ctx.fillStyle = '#55585B';
     ctx.fillRect(x, y, w, h);
     noShadow(ctx);
@@ -60,10 +71,10 @@ export function drawBevelWall(
   }
   setShadow(
     ctx,
-    style === 'studio3d' ? 14 : 6,
-    5,
-    7,
-    style === 'studio3d' ? 0.28 : 0.15
+    style === 'studio3d' ? 18 : 7,
+    style === 'studio3d' ? 7 : 3,
+    style === 'studio3d' ? 10 : 4,
+    style === 'studio3d' ? 0.38 : 0.16
   );
   ctx.fillStyle = style === 'studio3d' ? '#4C443C' : '#3E3731';
   roundRect(ctx, x, y, w, h, 2);
@@ -95,8 +106,20 @@ function drawRCColumn(
   style: RenderStyle
 ) {
   ctx.save();
-  setShadow(ctx, 10, 4, 5, 0.28);
-  ctx.fillStyle = style === 'studio3d' ? '#36302B' : '#2E2925';
+  setShadow(
+    ctx,
+    style === 'watercolor' ? 7 : 16,
+    style === 'watercolor' ? 3 : 6,
+    style === 'watercolor' ? 4 : 9,
+    style === 'watercolor' ? 0.18 : 0.38,
+    style === 'modern_luxe'
+  );
+  ctx.fillStyle =
+    style === 'modern_luxe'
+      ? '#434649'
+      : style === 'studio3d'
+        ? '#36302B'
+        : '#2E2925';
   ctx.fillRect(col.x, col.y, col.w, col.h);
   noShadow(ctx);
   ctx.strokeStyle = 'rgba(255,255,255,0.22)';
@@ -690,7 +713,11 @@ export function render2DScene(p: Render2DParams) {
       if (inkImg) {
         ctx.save();
         ctx.globalAlpha = customInk.opacity;
+        if (style === 'studio3d' || style === 'modern_luxe') {
+          setShadow(ctx, 10, 4, 6, 0.32, style === 'modern_luxe');
+        }
         ctx.drawImage(inkImg, customInk.offsetX, customInk.offsetY, iwCm, ihCm);
+        noShadow(ctx);
         ctx.restore();
       }
     } else {
@@ -720,16 +747,67 @@ export function render2DScene(p: Render2DParams) {
     (a, b) => Z_ORDER[a.zLayer] - Z_ORDER[b.zLayer]
   );
 
+  const mainTransform = ctx.getTransform();
+  const mainScale = Math.hypot(mainTransform.a, mainTransform.b) || 1;
+  const offRes = Math.max(1.5, Math.min(3, mainScale));
+
   sortedFurn.forEach((item) => {
     ctx.save();
     ctx.translate(item.x, item.y);
     ctx.rotate((item.rotation * Math.PI) / 180);
-    // In Modern Luxe style, apply refined desaturated editorial contrast filter to furniture!
-    if (style === 'modern_luxe') {
-      ctx.filter = 'saturate(0.42) contrast(1.08) brightness(0.95)';
+
+    const isRug = item.zLayer === 'rug';
+    const isGlass = item.tableMaterial === 'glass';
+    const isTall =
+      item.type === 'wardrobe' ||
+      item.type === 'wardrobe_l' ||
+      item.type === 'fridge' ||
+      item.type === 'car' ||
+      item.height3d >= 52;
+
+    if (isRug) {
+      if (style === 'modern_luxe') {
+        ctx.filter = 'saturate(0.42) contrast(1.08) brightness(0.95)';
+      }
+      drawFurnitureLocal(ctx, item, style, false);
+      ctx.filter = 'none';
+    } else {
+      // Render crisp silhouette onto offscreen buffer first so ctx.clip() & modern_luxe ctx.filter NEVER suppress cast shadows!
+      const pad =
+        item.type === 'dining_set_round' || item.type === 'dining_set_rect'
+          ? 70
+          : 28;
+      const boxW = item.width + pad * 2;
+      const boxH = item.depth + pad * 2;
+      const offW = Math.max(16, Math.ceil(boxW * offRes));
+      const offH = Math.max(16, Math.ceil(boxH * offRes));
+      const off = getFurnOffCanvas(offW, offH);
+      const og = off.getContext('2d')!;
+      og.setTransform(1, 0, 0, 1, 0, 0);
+      og.clearRect(0, 0, offW, offH);
+      og.save();
+      og.scale(offRes, offRes);
+      og.translate(boxW / 2, boxH / 2);
+      if (style === 'modern_luxe') {
+        og.filter = 'saturate(0.42) contrast(1.08) brightness(0.95)';
+      }
+      drawFurnitureLocal(og, item, style, false);
+      og.filter = 'none';
+      og.restore();
+
+      // Cast real architectural directional drop shadow on main canvas (world-scaled, unclipped!)
+      if (style === 'studio3d' || style === 'modern_luxe') {
+        const blur = isTall ? 18 : 14;
+        const ox = isTall ? 7 : 5.5;
+        const oy = isTall ? 10 : 8;
+        const alpha = isGlass ? 0.2 : isTall ? 0.36 : 0.32;
+        setShadow(ctx, blur, ox, oy, alpha, style === 'modern_luxe');
+      } else {
+        setShadow(ctx, 7, 3, 4, isGlass ? 0.1 : 0.16, false);
+      }
+      ctx.drawImage(off, -boxW / 2, -boxH / 2, boxW, boxH);
+      noShadow(ctx);
     }
-    drawFurnitureLocal(ctx, item, style, true);
-    ctx.filter = 'none';
 
     if (item.id === selectedId) {
       ctx.strokeStyle = '#1E82A0';
