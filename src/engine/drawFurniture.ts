@@ -455,128 +455,318 @@ export function drawFurnitureLocal(
     case 'bed_double':
     case 'bed_single': {
       const single = item.type === 'bed_single';
-      if (withShadow)
+      const bedMat: TableMaterial = item.tableMaterial || 'fabric';
+      const outlineCol =
+        style === 'modern_luxe'
+          ? 'rgba(42, 45, 48, 0.68)'
+          : 'rgba(62, 54, 46, 0.58)';
+
+      // Helper: draw an organic plump architectural pillow with soft pinched corners & crease lines
+      const drawOrganicPillow = (
+        px: number,
+        py: number,
+        pw: number,
+        ph: number,
+        topCol: string,
+        botCol: string,
+        creaseAlpha = 0.24
+      ) => {
+        const bow = Math.min(3.2, ph * 0.11);
+        const tracePillow = () => {
+          ctx.beginPath();
+          ctx.moveTo(px + 3, py + 2);
+          ctx.quadraticCurveTo(px + pw * 0.5, py - bow, px + pw - 3, py + 2);
+          ctx.quadraticCurveTo(px + pw + bow * 0.7, py + ph * 0.5, px + pw - 2.5, py + ph - 2);
+          ctx.quadraticCurveTo(px + pw * 0.5, py + ph + bow, px + 2.5, py + ph - 2);
+          ctx.quadraticCurveTo(px - bow * 0.7, py + ph * 0.5, px + 3, py + 2);
+          ctx.closePath();
+        };
+
+        // Soft contact shadow under pillow
+        ctx.save();
+        setShadow(ctx, 4.5, 1.2, 2.5, 0.2);
+        tracePillow();
+        ctx.fillStyle = botCol;
+        ctx.fill();
+        noShadow(ctx);
+        ctx.restore();
+
+        // Plump pillow shading gradient
+        ctx.save();
+        tracePillow();
+        const pg = ctx.createLinearGradient(px, py, px + pw * 0.35, py + ph);
+        pg.addColorStop(0, topCol);
+        pg.addColorStop(0.65, topCol);
+        pg.addColorStop(1, botCol);
+        ctx.fillStyle = pg;
+        ctx.fill();
+
+        // Crisp architectural outline
+        ctx.strokeStyle = outlineCol;
+        ctx.lineWidth = 0.95;
+        ctx.stroke();
+
+        // Delicate hand-rendered corner pinch creases (like architectural editorial plans)
+        ctx.strokeStyle = `rgba(48, 44, 40, ${creaseAlpha})`;
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        // Top-left & top-right corner pinches
+        ctx.moveTo(px + 4.5, py + 4);
+        ctx.quadraticCurveTo(px + pw * 0.16, py + ph * 0.26, px + pw * 0.22, py + ph * 0.34);
+        ctx.moveTo(px + pw - 4.5, py + 4);
+        ctx.quadraticCurveTo(px + pw * 0.84, py + ph * 0.26, px + pw * 0.78, py + ph * 0.34);
+        // Bottom-left & bottom-right soft fold tucks
+        ctx.moveTo(px + 5, py + ph - 4.5);
+        ctx.quadraticCurveTo(px + pw * 0.18, py + ph * 0.72, px + pw * 0.26, py + ph * 0.68);
+        ctx.moveTo(px + pw - 5, py + ph - 4.5);
+        ctx.quadraticCurveTo(px + pw * 0.82, py + ph * 0.72, px + pw * 0.74, py + ph * 0.68);
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      // 1. Clean Bed Frame Base
+      if (withShadow) {
         setShadow(
           ctx,
-          style === 'studio3d' ? 18 : 7,
+          style === 'watercolor' ? 7 : 16,
           6,
           9,
-          style === 'studio3d' ? 0.28 : 0.15
+          style === 'watercolor' ? 0.15 : 0.3
         );
-      ctx.fillStyle = getFurnitureWoodPattern(ctx, '#C69F74') || '#C69F74';
-      roundRect(ctx, x, y, w, h, 8);
+      }
+      ctx.fillStyle = style === 'modern_luxe' ? '#D6D3CE' : '#DDD4C8';
+      roundRect(ctx, x, y, w, h, 4);
       ctx.fill();
       noShadow(ctx);
 
-      const hbH = Math.min(18, h * 0.1);
-      const hbG = ctx.createLinearGradient(0, y, 0, y + hbH);
-      hbG.addColorStop(0, '#C8A57E');
-      hbG.addColorStop(1, '#9E7B54');
-      ctx.fillStyle = hbG;
-      roundRect(ctx, x, y, w, hbH, 6);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(72, 52, 32, 0.42)';
-      const tufts = single ? 3 : 5;
-      for (let i = 1; i <= tufts; i++) {
-        ctx.beginPath();
-        ctx.arc(x + (w / (tufts + 1)) * i, y + hbH / 2, 2, 0, Math.PI * 2);
-        ctx.fill();
+      // 2. Sleek Architectural Headboard (no cartoonish dots!)
+      const hbH = Math.min(12, Math.max(8, h * 0.062));
+      const hbG = ctx.createLinearGradient(x, y, x, y + hbH);
+      if (style === 'modern_luxe') {
+        hbG.addColorStop(0, '#6B6E71');
+        hbG.addColorStop(1, '#4C4F52');
+      } else {
+        hbG.addColorStop(0, '#A6907A');
+        hbG.addColorStop(1, '#846F5A');
       }
-      strokeBevelRect(ctx, x, y, w, hbH, 6, style);
-
-      // Fitted sheet
-      ctx.fillStyle = '#FAF8F4';
-      roundRect(ctx, x + 5, y + hbH, w - 10, h - hbH - 5, 5);
+      ctx.fillStyle = hbG;
+      roundRect(ctx, x, y, w, hbH, 3);
       ctx.fill();
+      ctx.strokeStyle = outlineCol;
+      ctx.lineWidth = 1;
+      ctx.stroke();
 
-      // Parameterized fabric duvet (supports fabric / cotton lacquer / velvet!)
-      const bedMat: TableMaterial = item.tableMaterial || 'fabric';
-      ctx.save();
-      roundRect(ctx, x + 4, y + h * 0.34, w - 8, h * 0.63, 6);
-      ctx.clip();
-      fillTableSurface(ctx, bedMat, col, shade, x + 4, y + h * 0.34, w - 8, h * 0.63);
-      const lg = ctx.createLinearGradient(x, y + h * 0.34, x + w, y + h);
-      lg.addColorStop(0, 'rgba(255,255,255,0.32)');
-      lg.addColorStop(0.5, 'rgba(255,255,255,0)');
-      lg.addColorStop(1, 'rgba(40,26,14,0.24)');
-      ctx.fillStyle = lg;
-      ctx.fillRect(x + 4, y + h * 0.34, w - 8, h * 0.63);
-
-      ctx.strokeStyle = 'rgba(45, 30, 18, 0.20)';
-      ctx.lineWidth = 1.8;
+      // Subtle headboard upholstered seam line
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 0.8;
       ctx.beginPath();
-      ctx.moveTo(x + 12, y + h * 0.5);
-      ctx.bezierCurveTo(
-        x + w * 0.35,
-        y + h * 0.56,
-        x + w * 0.68,
-        y + h * 0.46,
-        x + w - 12,
-        y + h * 0.53
-      );
-      ctx.moveTo(x + 14, y + h * 0.69);
-      ctx.bezierCurveTo(
-        x + w * 0.42,
-        y + h * 0.63,
-        x + w * 0.72,
-        y + h * 0.74,
-        x + w - 14,
-        y + h * 0.68
-      );
+      ctx.moveTo(x + 4, y + 2.5);
+      ctx.lineTo(x + w - 4, y + 2.5);
+      ctx.stroke();
+
+      // 3. Fitted Sheet / Mattress Surface
+      const matY = y + hbH;
+      const matH = h - hbH;
+      ctx.fillStyle = '#F6F4EF';
+      roundRect(ctx, x + 2.5, matY + 1, w - 5, matH - 3.5, 3);
+      ctx.fill();
+      ctx.strokeStyle = outlineCol;
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+
+      // 4. Two-Row Organic Pillows (Back dark/accent pillows + Front plump white pillows)
+      const pCount = single ? 1 : 2;
+      const sidePad = single ? Math.max(10, w * 0.12) : Math.max(8, w * 0.055);
+      const midGap = single ? 0 : Math.max(5, w * 0.035);
+      const pw = (w - sidePad * 2 - midGap * (pCount - 1)) / pCount;
+      const backPh = Math.min(24, matH * 0.135);
+      const frontPh = Math.min(28, matH * 0.155);
+
+      for (let i = 0; i < pCount; i++) {
+        const px = x + sidePad + i * (pw + midGap);
+        // Back row: darker accent Euro pillow resting against headboard
+        drawOrganicPillow(
+          px + 1,
+          matY + 3,
+          pw - 2,
+          backPh,
+          shade,
+          shade,
+          0.32
+        );
+        // Front row: plump off-white sleeping pillow overlapping slightly in front
+        drawOrganicPillow(
+          px + pw * 0.04,
+          matY + backPh * 0.56,
+          pw * 0.92,
+          frontPh,
+          '#FCFBF9',
+          '#E7E4DE',
+          0.26
+        );
+      }
+
+      // 5. Lower Base Comforter / Blanket (Organic draped fabric in user's selected color & material!)
+      const lowerTop = matY + matH * 0.34;
+      const lowerBot = y + h - 1;
+      const traceLowerComforter = () => {
+        ctx.beginPath();
+        ctx.moveTo(x + 2, lowerTop);
+        ctx.lineTo(x + w - 2, lowerTop);
+        // Right draped organic edge
+        ctx.bezierCurveTo(
+          x + w + 1.5,
+          lowerTop + (lowerBot - lowerTop) * 0.35,
+          x + w - 1.5,
+          lowerTop + (lowerBot - lowerTop) * 0.72,
+          x + w - 1,
+          lowerBot - 3
+        );
+        // Foot wavy draped hem
+        ctx.bezierCurveTo(
+          x + w * 0.74,
+          lowerBot + 2,
+          x + w * 0.32,
+          lowerBot - 2.5,
+          x + 1,
+          lowerBot - 2
+        );
+        // Left draped organic edge
+        ctx.bezierCurveTo(
+          x - 1.5,
+          lowerTop + (lowerBot - lowerTop) * 0.68,
+          x + 1.5,
+          lowerTop + (lowerBot - lowerTop) * 0.32,
+          x + 2,
+          lowerTop
+        );
+        ctx.closePath();
+      };
+
+      ctx.save();
+      traceLowerComforter();
+      ctx.clip();
+      fillTableSurface(ctx, bedMat, col, shade, x - 2, lowerTop, w + 4, lowerBot - lowerTop + 4);
+      // Soft lighting & fabric volume gradient
+      const lowGrad = ctx.createLinearGradient(x, lowerTop, x + w, lowerBot);
+      lowGrad.addColorStop(0, 'rgba(255,255,255,0.16)');
+      lowGrad.addColorStop(0.55, 'rgba(0,0,0,0.02)');
+      lowGrad.addColorStop(1, 'rgba(20,16,12,0.22)');
+      ctx.fillStyle = lowGrad;
+      ctx.fillRect(x - 2, lowerTop, w + 4, lowerBot - lowerTop + 4);
+
+      // Subtle architectural fabric fold creases near the foot of the blanket
+      ctx.strokeStyle = 'rgba(25, 20, 16, 0.24)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(x + w * 0.14, lowerBot - 16);
+      ctx.quadraticCurveTo(x + w * 0.32, lowerBot - 10, x + w * 0.48, lowerBot - 14);
+      ctx.moveTo(x + w * 0.56, lowerBot - 9);
+      ctx.quadraticCurveTo(x + w * 0.74, lowerBot - 16, x + w * 0.88, lowerBot - 11);
       ctx.stroke();
       ctx.restore();
 
-      // Folded cuff
-      setShadow(ctx, 5, 0, 3, 0.16);
-      ctx.fillStyle = '#F7F3EC';
-      roundRect(ctx, x + 4, y + h * 0.29, w - 8, 14, 4);
+      // Crisp outline on lower comforter
+      ctx.save();
+      traceLowerComforter();
+      ctx.strokeStyle = outlineCol;
+      ctx.lineWidth = 0.95;
+      ctx.stroke();
+      ctx.restore();
+
+      // 6. Upper Folded White/Cream Duvet Layer (Editorial layered coverlet from reference!)
+      const upperTop = matY + matH * 0.27;
+      const upperBot = matY + matH * 0.75;
+      const traceUpperDuvet = () => {
+        ctx.beginPath();
+        // Top slightly organic folded cuff edge
+        ctx.moveTo(x + 1, upperTop + 2);
+        ctx.bezierCurveTo(
+          x + w * 0.3,
+          upperTop - 2.5,
+          x + w * 0.7,
+          upperTop + 3,
+          x + w - 1,
+          upperTop + 1
+        );
+        // Right natural drape
+        ctx.bezierCurveTo(
+          x + w + 2.5,
+          upperTop + (upperBot - upperTop) * 0.38,
+          x + w - 1,
+          upperTop + (upperBot - upperTop) * 0.74,
+          x + w + 0.5,
+          upperBot - 2
+        );
+        // Bottom soft asymmetric drape wave
+        ctx.bezierCurveTo(
+          x + w * 0.72,
+          upperBot + 3.5,
+          x + w * 0.28,
+          upperBot - 3,
+          x - 0.5,
+          upperBot + 1
+        );
+        // Left natural drape
+        ctx.bezierCurveTo(
+          x - 2.2,
+          upperTop + (upperBot - upperTop) * 0.7,
+          x + 1.5,
+          upperTop + (upperBot - upperTop) * 0.35,
+          x + 1,
+          upperTop + 2
+        );
+        ctx.closePath();
+      };
+
+      // Cast subtle layer shadow from upper white duvet onto lower colored comforter
+      ctx.save();
+      setShadow(ctx, 5, 1, 3.5, 0.2);
+      traceUpperDuvet();
+      ctx.fillStyle = '#F3F1EC';
       ctx.fill();
       noShadow(ctx);
+      ctx.restore();
 
-      // Bed runner
-      ctx.fillStyle = shade;
-      roundRect(ctx, x + 4, y + h * 0.8, w - 8, h * 0.13, 3);
+      // Upper duvet soft linen shading + organic creases
+      ctx.save();
+      traceUpperDuvet();
+      const upGrad = ctx.createLinearGradient(x, upperTop, x + w * 0.85, upperBot);
+      upGrad.addColorStop(0, '#FDFCFA');
+      upGrad.addColorStop(0.55, '#F3F1EC');
+      upGrad.addColorStop(1, '#E3E0D9');
+      ctx.fillStyle = upGrad;
       ctx.fill();
 
-      // Plush white pillows + front accent cushions
-      const pCount = single ? 1 : 2;
-      const pw = (w - (pCount + 1) * 10) / pCount;
-      for (let i = 0; i < pCount; i++) {
-        const px = x + 10 + i * (pw + 10);
-        setShadow(ctx, 7, 2, 4, 0.22);
-        const pg = ctx.createRadialGradient(
-          px + pw * 0.35,
-          y + hbH + 14,
-          3,
-          px + pw * 0.5,
-          y + hbH + 18,
-          pw * 0.7
-        );
-        pg.addColorStop(0, '#FFFFFF');
-        pg.addColorStop(0.75, '#F2EEE7');
-        pg.addColorStop(1, '#DBD4C8');
-        ctx.fillStyle = pg;
-        roundRect(ctx, px, y + hbH + 5, pw, Math.min(28, h * 0.16), 8);
-        ctx.fill();
-        noShadow(ctx);
-        ctx.strokeStyle = 'rgba(130,118,104,0.34)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
+      // Subtle architectural fold & corner wrinkle lines
+      ctx.strokeStyle = 'rgba(72, 66, 60, 0.22)';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      // Top fold crease
+      ctx.moveTo(x + 6, upperTop + 11);
+      ctx.quadraticCurveTo(x + w * 0.45, upperTop + 14.5, x + w - 7, upperTop + 10);
+      // Natural diagonal drape folds
+      ctx.moveTo(x + w * 0.12, upperTop + (upperBot - upperTop) * 0.48);
+      ctx.quadraticCurveTo(
+        x + w * 0.28,
+        upperTop + (upperBot - upperTop) * 0.56,
+        x + w * 0.42,
+        upperTop + (upperBot - upperTop) * 0.46
+      );
+      ctx.moveTo(x + w * 0.62, upperTop + (upperBot - upperTop) * 0.68);
+      ctx.quadraticCurveTo(
+        x + w * 0.78,
+        upperTop + (upperBot - upperTop) * 0.6,
+        x + w * 0.9,
+        upperTop + (upperBot - upperTop) * 0.72
+      );
+      ctx.stroke();
 
-        setShadow(ctx, 4, 1, 2, 0.18);
-        ctx.fillStyle = shade;
-        roundRect(
-          ctx,
-          px + pw * 0.16,
-          y + hbH + 19,
-          pw * 0.68,
-          Math.min(14, h * 0.08),
-          6
-        );
-        ctx.fill();
-        noShadow(ctx);
-      }
-      strokeBevelRect(ctx, x, y, w, h, 8, style);
+      // Crisp outline on upper folded duvet
+      ctx.strokeStyle = outlineCol;
+      ctx.lineWidth = 0.95;
+      ctx.stroke();
+      ctx.restore();
       break;
     }
 
