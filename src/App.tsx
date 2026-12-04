@@ -29,9 +29,11 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BomModal } from './components/BomModal';
+import { ExportModal } from './components/ExportModal';
 import { FreeNumberInput } from './components/FreeNumberInput';
 import { FurnitureThumb } from './components/FurnitureThumb';
 import { SplashLoader } from './components/SplashLoader';
+import { StartHubModal } from './components/StartHubModal';
 import { StudioLogo } from './components/StudioLogo';
 import {
   APPLIANCE_SWATCHES,
@@ -52,6 +54,11 @@ import {
   render2DScene,
   renderIsoScene,
 } from './engine/drawArch';
+import {
+  exportHighResPng,
+  exportLayeredSvg,
+  type PngResolutionPreset,
+} from './engine/exportEngine';
 import {
   extractTransparentInk,
   generateMagicZoneMask,
@@ -128,12 +135,37 @@ const FONT_OPTIONS: { id: TextFontFamily; label: string }[] = [
   { id: 'mono', label: '工程等寬 (Mono)' },
 ];
 
+const AUTOSAVE_KEY = 'planflow_studio_autosave_v1';
+
 export default function App() {
   const [showSplash, setShowSplash] = useState<boolean>(true);
-  const [projectName, setProjectName] = useState<string>('晴光22坪-家配提案');
-  const [unitId, setUnitId] = useState<string>('A1');
+  const [showStartHub, setShowStartHub] = useState<boolean>(true);
+  const [showExportModal, setShowExportModal] = useState<boolean>(false);
+  const [isDirty, setIsDirty] = useState<boolean>(false);
+  const [savedDraftMeta, setSavedDraftMeta] = useState<{
+    projectName: string;
+    savedAt: string;
+  } | null>(() => {
+    try {
+      const raw = localStorage.getItem(AUTOSAVE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as AtelierProjectFile;
+      if (parsed?.format === 'AtelierPlan Project File') {
+        return {
+          projectName: parsed.projectName || '未命名專案',
+          savedAt: parsed.savedAt || '',
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  });
+
+  const [projectName, setProjectName] = useState<string>('我的新專案');
+  const [unitId, setUnitId] = useState<string>('CUSTOM');
   const unit = useMemo(
-    () => UNIT_PRESETS.find((u) => u.id === unitId) || UNIT_PRESETS[0],
+    () => UNIT_PRESETS.find((u) => u.id === unitId) || UNIT_PRESETS[2],
     [unitId]
   );
 
@@ -159,19 +191,11 @@ export default function App() {
   const [toolMode, setToolMode] = useState<ToolMode>('select');
   const [activeCategory, setActiveCategory] = useState<'all' | FurnitureCategory>('all');
 
-  const [furniture, setFurniture] = useState<FurnitureItem[]>(
-    () => UNIT_PRESETS[0].sampleFurniture
-  );
-  const [curvedCabinets, setCurvedCabinets] = useState<CurvedCabinetItem[]>(
-    () => UNIT_PRESETS[0].sampleCurvedCabinets
-  );
+  const [furniture, setFurniture] = useState<FurnitureItem[]>([]);
+  const [curvedCabinets, setCurvedCabinets] = useState<CurvedCabinetItem[]>([]);
   const [textAnnotations, setTextAnnotations] = useState<TextAnnotation[]>([]);
-  const [dimLines, setDimLines] = useState<DimensionLineItem[]>(() =>
-    buildInitialDims(UNIT_PRESETS[0])
-  );
-  const [doors, setDoors] = useState<ArchDoor[]>(() =>
-    buildInitialDoors(UNIT_PRESETS[0])
-  );
+  const [dimLines, setDimLines] = useState<DimensionLineItem[]>([]);
+  const [doors, setDoors] = useState<ArchDoor[]>([]);
 
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
   const [osnapPoint, setOsnapPoint] = useState<Point | null>(null);
@@ -222,6 +246,7 @@ export default function App() {
   }, []);
 
   const pushHistory = useCallback(() => {
+    setIsDirty(true);
     setHistory((prev) => [
       ...prev.slice(-24),
       {
@@ -281,7 +306,122 @@ export default function App() {
     }
   };
 
-  // --- PROJECT FILE MANAGEMENT (.atplan) ---
+  // --- BEFOREUNLOAD WARNING (Prevent losing unsaved edits!) ---
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!isDirty) return;
+      e.preventDefault();
+      e.returnValue = '您有尚未儲存的專案變更，確定要離開嗎？';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isDirty]);
+
+  // --- AUTO-SAVE DRAFT TO LOCALSTORAGE ---
+  useEffect(() => {
+    if (!isDirty) return;
+    const timer = window.setTimeout(() => {
+      const payload: AtelierProjectFile = {
+        format: 'AtelierPlan Project File',
+        version: '1.0',
+        savedAt: new Date().toISOString(),
+        projectName,
+        unitId,
+        floorMat,
+        tileMat,
+        roomMaterials,
+        customPatches,
+        furniture,
+        curvedCabinets,
+        textAnnotations,
+        dimLines,
+        doors,
+        customInk,
+      };
+      try {
+        localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(payload));
+        setSavedDraftMeta({
+          projectName: payload.projectName,
+          savedAt: payload.savedAt,
+        });
+      } catch {
+        // Fallback if customInk base64 exceeds localStorage 5MB quota
+        try {
+          localStorage.setItem(
+            AUTOSAVE_KEY,
+            JSON.stringify({ ...payload, customInk: null })
+          );
+        } catch {
+          // ignore
+        }
+      }
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [
+    isDirty,
+    projectName,
+    unitId,
+    floorMat,
+    tileMat,
+    roomMaterials,
+    customPatches,
+    furniture,
+    curvedCabinets,
+    textAnnotations,
+    dimLines,
+    doors,
+    customInk,
+  ]);
+
+  const applyLoadedProject = useCallback(
+    async (parsed: AtelierProjectFile, fallbackName?: string) => {
+      if (parsed.customInk) {
+        const inkImg = await loadImage(parsed.customInk.transparentInkDataUrl);
+        inkImgCacheRef.current.set(
+          parsed.customInk.transparentInkDataUrl,
+          inkImg
+        );
+        for (const zm of parsed.customInk.zoneMasks || []) {
+          const mImg = await loadImage(zm.maskDataUrl);
+          inkImgCacheRef.current.set(zm.maskDataUrl, mImg);
+        }
+      }
+      setUnitId(parsed.unitId || 'CUSTOM');
+      setProjectName(parsed.projectName || fallbackName || '未命名專案');
+      setFloorMat(parsed.floorMat || 'oak');
+      setTileMat(parsed.tileMat || 'marble');
+      setRoomMaterials(parsed.roomMaterials || {});
+      setCustomPatches(parsed.customPatches || []);
+      setFurniture(parsed.furniture || []);
+      setCurvedCabinets(parsed.curvedCabinets || []);
+      setTextAnnotations(parsed.textAnnotations || []);
+      setDimLines(parsed.dimLines || []);
+      setDoors(parsed.doors || []);
+      setCustomInk(parsed.customInk || null);
+      setHistory([]);
+      setSelectedId(null);
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+      setViewMode('studio3d');
+      setShowStartHub(false);
+    },
+    []
+  );
+
+  const handleRestoreDraft = async () => {
+    try {
+      const raw = localStorage.getItem(AUTOSAVE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as AtelierProjectFile;
+      await applyLoadedProject(parsed);
+      setIsDirty(true);
+      showToast(`已恢復上次草稿：${parsed.projectName}`);
+    } catch {
+      showToast('草稿讀取失敗');
+    }
+  };
+
+  // --- PROJECT FILE MANAGEMENT (.pflow) ---
   const handleNewBlankProject = () => {
     const name = window.prompt('請輸入新專案名稱：', '我的居家配置專案');
     if (name === null) return;
@@ -301,6 +441,8 @@ export default function App() {
     setZoom(1);
     setPan({ x: 0, y: 0 });
     setFileMenuOpen(false);
+    setShowStartHub(false);
+    setIsDirty(false);
     showToast('已建立空白專案！可上傳客戶墨線圖或直接開始繪製配置');
   };
 
@@ -349,6 +491,7 @@ export default function App() {
         const writable = await handle.createWritable();
         await writable.write(jsonStr);
         await writable.close();
+        setIsDirty(false);
         showToast(`已儲存專案檔：${fileName}`);
         return;
       } catch (err) {
@@ -364,6 +507,7 @@ export default function App() {
     a.download = fileName;
     a.click();
     URL.revokeObjectURL(url);
+    setIsDirty(false);
     showToast(`已下載專屬專案檔：${fileName}`);
   };
 
@@ -378,40 +522,14 @@ export default function App() {
           showToast('這不是有效的 PlanFlow Studio (.pflow) 專案檔');
           return;
         }
-        // Preload custom ink images if present
-        if (parsed.customInk) {
-          const inkImg = await loadImage(parsed.customInk.transparentInkDataUrl);
-          inkImgCacheRef.current.set(
-            parsed.customInk.transparentInkDataUrl,
-            inkImg
-          );
-          for (const zm of parsed.customInk.zoneMasks || []) {
-            const mImg = await loadImage(zm.maskDataUrl);
-            inkImgCacheRef.current.set(zm.maskDataUrl, mImg);
-          }
-        }
-        setUnitId(parsed.unitId || 'A1');
-        setProjectName(
-          parsed.projectName || file.name.replace(/\.(pflow|atplan)$/i, '')
+        await applyLoadedProject(
+          parsed,
+          file.name.replace(/\.(pflow|atplan)$/i, '')
         );
-        setFloorMat(parsed.floorMat || 'oak');
-        setTileMat(parsed.tileMat || 'marble');
-        setRoomMaterials(parsed.roomMaterials || {});
-        setCustomPatches(parsed.customPatches || []);
-        setFurniture(parsed.furniture || []);
-        setCurvedCabinets(parsed.curvedCabinets || []);
-        setTextAnnotations(parsed.textAnnotations || []);
-        setDimLines(parsed.dimLines || []);
-        setDoors(parsed.doors || []);
-        setCustomInk(parsed.customInk || null);
-        setHistory([]);
-        setSelectedId(null);
-        setZoom(1);
-        setPan({ x: 0, y: 0 });
-        setViewMode('studio3d');
+        setIsDirty(false);
         showToast(`已成功開啟專案：${parsed.projectName}`);
       } catch {
-        showToast('讀取專案檔失敗，請確認檔案格式正確 (.atplan)');
+        showToast('讀取專案檔失敗，請確認檔案格式正確 (.pflow)');
       }
     };
     reader.readAsText(file);
@@ -896,6 +1014,8 @@ export default function App() {
         opacity: 1,
         zoneMasks: [],
       });
+      setShowStartHub(false);
+      setIsDirty(true);
       setMobileDrawer('none');
       showToast('已自動去白底分層！可用「兩點校準」與「魔術棒」填木地板／磁磚');
     };
@@ -1451,15 +1571,35 @@ export default function App() {
     showToast('已建立圓弧轉角邊櫃！可在下方調整深度與轉角弧度');
   };
 
-  const handleExportPng = () => {
+  const buildExportState = () => ({
+    projectName,
+    unit,
+    viewMode,
+    isoQuarter,
+    floorMat,
+    tileMat,
+    roomMaterials,
+    customPatches,
+    furniture,
+    curvedCabinets,
+    textAnnotations,
+    dimLines,
+    doors,
+    showDims,
+    customInk,
+    inkImageCache: inkImgCacheRef.current,
+  });
+
+  const handleExportHighResPng = (preset: PngResolutionPreset) => {
     setFileMenuOpen(false);
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const link = document.createElement('a');
-    link.download = `${projectName || unit.code}-${viewMode}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
-    showToast('已匯出高畫質彩色家配圖 PNG');
+    exportHighResPng(buildExportState(), preset);
+    showToast(`正在匯出 ${preset.toUpperCase()} 高畫質無鋸齒 PNG...`);
+  };
+
+  const handleExportVectorSvg = () => {
+    setFileMenuOpen(false);
+    exportLayeredSvg(buildExportState());
+    showToast('已匯出 Adobe Illustrator 分層向量檔 (.svg)');
   };
 
   const toggleFullscreen = () => {
@@ -1494,6 +1634,7 @@ export default function App() {
 
   const updateSelectedFurniture = (patch: Partial<FurnitureItem>) => {
     if (!selectedFurniture) return;
+    setIsDirty(true);
     setFurniture((prev) =>
       prev.map((f) => (f.id === selectedFurniture.id ? { ...f, ...patch } : f))
     );
@@ -1501,6 +1642,7 @@ export default function App() {
 
   const updateSelectedCurved = (patch: Partial<CurvedCabinetItem>) => {
     if (!selectedCurved) return;
+    setIsDirty(true);
     setCurvedCabinets((prev) =>
       prev.map((c) => (c.id === selectedCurved.id ? { ...c, ...patch } : c))
     );
@@ -1508,6 +1650,7 @@ export default function App() {
 
   const updateSelectedText = (patch: Partial<TextAnnotation>) => {
     if (!selectedText) return;
+    setIsDirty(true);
     setTextAnnotations((prev) =>
       prev.map((t) => (t.id === selectedText.id ? { ...t, ...patch } : t))
     );
@@ -1515,6 +1658,7 @@ export default function App() {
 
   const updateSelectedDim = (patch: Partial<DimensionLineItem>) => {
     if (!selectedDim) return;
+    setIsDirty(true);
     setDimLines((prev) =>
       prev.map((d) => (d.id === selectedDim.id ? { ...d, ...patch } : d))
     );
@@ -1994,13 +2138,26 @@ export default function App() {
                   <Save className="w-4 h-4 text-emerald-700" />
                   儲存專案檔 (.pflow)
                 </button>
+                <button
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    setShowStartHub(true);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4 text-[#A0703B]" />
+                  開啟啟動大廳 (Start Hub)
+                </button>
                 <div className="h-px bg-[#EAE2D5] my-1" />
                 <button
-                  onClick={handleExportPng}
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    setShowExportModal(true);
+                  }}
                   className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
                 >
                   <Download className="w-4 h-4 text-[#5B5045]" />
-                  匯出高畫質圖片 (.png)
+                  匯出中心 (2K~6K PNG / AI 向量)
                 </button>
                 <button
                   onClick={() => {
@@ -2124,11 +2281,14 @@ export default function App() {
           </button>
           <button
             onClick={handleSaveProjectFile}
-            className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-[#DDD5C7] text-xs font-bold text-[#3F362E] hover:bg-[#F3EDE3] cursor-pointer"
-            title="儲存專案檔 (.atplan)"
+            className="relative hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-[#DDD5C7] text-xs font-bold text-[#3F362E] hover:bg-[#F3EDE3] cursor-pointer"
+            title={isDirty ? '有尚未儲存的變更，點擊儲存 (.pflow)' : '儲存專案檔 (.pflow)'}
           >
             <Save className="w-3.5 h-3.5 text-emerald-700" />
             存檔
+            {isDirty && (
+              <span className="w-2 h-2 rounded-full bg-amber-500 absolute -top-0.5 -right-0.5 ring-2 ring-white" />
+            )}
           </button>
           <button
             onClick={toggleFullscreen}
@@ -2138,11 +2298,11 @@ export default function App() {
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
           <button
-            onClick={handleExportPng}
+            onClick={() => setShowExportModal(true)}
             className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#2A241F] text-[#FAF7F2] text-[11px] sm:text-xs font-bold hover:opacity-90 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">匯出圖</span>
+            <span className="hidden sm:inline">匯出</span>
           </button>
         </div>
       </header>
@@ -2857,6 +3017,41 @@ export default function App() {
           戶型材質
         </button>
       </nav>
+
+      {/* START HUB MODAL (Shown right after Splash Loader, no longer forces sample!) */}
+      {!showSplash && showStartHub && (
+        <StartHubModal
+          draft={savedDraftMeta}
+          onRestoreDraft={handleRestoreDraft}
+          onNewBlank={handleNewBlankProject}
+          onUploadInk={() => {
+            setShowStartHub(false);
+            inkFileInputRef.current?.click();
+          }}
+          onOpenProjectFile={() => {
+            setShowStartHub(false);
+            projectFileInputRef.current?.click();
+          }}
+          onOpenSample={(id) => {
+            switchUnit(id);
+            setShowStartHub(false);
+            setIsDirty(false);
+          }}
+          onClose={() => setShowStartHub(false)}
+        />
+      )}
+
+      {/* PROFESSIONAL EXPORT MODAL (2K/4K/6K PNG + Illustrator Layered SVG) */}
+      {showExportModal && (
+        <ExportModal
+          projectName={projectName}
+          onExportPng={handleExportHighResPng}
+          onExportSvg={handleExportVectorSvg}
+          onSaveProject={handleSaveProjectFile}
+          onOpenBom={() => setShowBom(true)}
+          onClose={() => setShowExportModal(false)}
+        />
+      )}
 
       {/* BOM MODAL */}
       {showBom && (
