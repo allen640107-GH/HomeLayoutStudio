@@ -32,3 +32,42 @@
 .studio-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(120, 108, 96, 0.45);
 }
+
+/* Splash Loader Logo Stroke & Progress Shimmer */
+@keyframes pfDraw {
+  from {
+    stroke-dasharray: 80;
+    stroke-dashoffset: 80;
+  }
+  to {
+    stroke-dasharray: 80;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes pfShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+.pf-draw-main {
+  animation: pfDraw 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.pf-draw-sub {
+  animation: pfDraw 1.05s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+
+.pf-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 248, 236, 0.45) 50%,
+    transparent 100%
+  );
+  animation: pfShimmer 1.1s linear infinite;
+}

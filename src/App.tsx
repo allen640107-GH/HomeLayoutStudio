@@ -31,6 +31,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BomModal } from './components/BomModal';
 import { FreeNumberInput } from './components/FreeNumberInput';
 import { FurnitureThumb } from './components/FurnitureThumb';
+import { SplashLoader } from './components/SplashLoader';
 import { StudioLogo } from './components/StudioLogo';
 import {
   APPLIANCE_SWATCHES,
@@ -128,6 +129,7 @@ const FONT_OPTIONS: { id: TextFontFamily; label: string }[] = [
 ];
 
 export default function App() {
+  const [showSplash, setShowSplash] = useState<boolean>(true);
   const [projectName, setProjectName] = useState<string>('晴光22坪-家配提案');
   const [unitId, setUnitId] = useState<string>('A1');
   const unit = useMemo(
@@ -322,7 +324,7 @@ export default function App() {
       customInk,
     };
     const jsonStr = JSON.stringify(payload, null, 2);
-    const fileName = `${projectName || 'AtelierPlan專案'}.atplan`;
+    const fileName = `${projectName || 'PlanFlow專案'}.pflow`;
 
     // Try native File System Access API (Save As dialog like Photoshop/CAD)
     const winAny = window as unknown as {
@@ -339,8 +341,8 @@ export default function App() {
           suggestedName: fileName,
           types: [
             {
-              description: '築室繪境專案檔 (.atplan)',
-              accept: { 'application/octet-stream': ['.atplan'] },
+              description: 'PlanFlow Studio 專案檔 (.pflow)',
+              accept: { 'application/octet-stream': ['.pflow', '.atplan'] },
             },
           ],
         });
@@ -373,7 +375,7 @@ export default function App() {
       try {
         const parsed = JSON.parse(String(reader.result)) as AtelierProjectFile;
         if (parsed.format !== 'AtelierPlan Project File') {
-          showToast('這不是有效的 .atplan 築室繪境專案檔');
+          showToast('這不是有效的 PlanFlow Studio (.pflow) 專案檔');
           return;
         }
         // Preload custom ink images if present
@@ -389,7 +391,9 @@ export default function App() {
           }
         }
         setUnitId(parsed.unitId || 'A1');
-        setProjectName(parsed.projectName || file.name.replace(/\.atplan$/i, ''));
+        setProjectName(
+          parsed.projectName || file.name.replace(/\.(pflow|atplan)$/i, '')
+        );
         setFloorMat(parsed.floorMat || 'oak');
         setTileMat(parsed.tileMat || 'marble');
         setRoomMaterials(parsed.roomMaterials || {});
@@ -1914,6 +1918,8 @@ export default function App() {
 
   return (
     <div className="h-[100dvh] w-screen flex flex-col bg-[#EDE9E0] text-[#2A241F] overflow-hidden select-none">
+      {showSplash && <SplashLoader onDone={() => setShowSplash(false)} />}
+
       {/* Hidden File Inputs */}
       <input
         ref={inkFileInputRef}
@@ -1925,16 +1931,24 @@ export default function App() {
       <input
         ref={projectFileInputRef}
         type="file"
-        accept=".atplan,application/json"
+        accept=".pflow,.atplan,application/json"
         className="hidden"
         onChange={handleOpenProjectFile}
       />
 
       {/* TOP RESPONSIVE TILE BAR */}
       <header className="h-[56px] lg:h-[60px] shrink-0 bg-[#FAF8F4] border-b border-[#DDD5C7] px-2.5 lg:px-3 flex items-center justify-between gap-1.5 lg:gap-2 z-30">
-        {/* Left: Original Designed SVG Logo + File Menu (.atplan) + Unit Switcher */}
+        {/* Left: Original Designed SVG Logo + Brand + File Menu (.pflow) + Unit Switcher */}
         <div className="flex items-center gap-2 min-w-0">
-          <StudioLogo className="w-8 h-8 lg:w-9 lg:h-9 shrink-0 shadow-xs" />
+          <div className="flex items-center gap-2 shrink-0">
+            <StudioLogo className="w-8 h-8 lg:w-9 lg:h-9 shrink-0 shadow-xs" />
+            <div className="hidden 2xl:block leading-tight mr-0.5">
+              <div className="text-sm font-bold tracking-tight text-[#26201B]">
+                PlanFlow <span className="font-medium text-[#8C6438]">Studio</span>
+              </div>
+              <div className="text-[10px] text-[#7D7165]">1:1 彩色空間配置</div>
+            </div>
+          </div>
 
           {/* Project File Dropdown Menu */}
           <div className="relative">
@@ -1971,14 +1985,14 @@ export default function App() {
                   className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
                 >
                   <FolderOpen className="w-4 h-4 text-[#246D8A]" />
-                  開啟本機舊檔 (.atplan)
+                  開啟本機舊檔 (.pflow)
                 </button>
                 <button
                   onClick={handleSaveProjectFile}
                   className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-bold text-[#2A241F] cursor-pointer"
                 >
                   <Save className="w-4 h-4 text-emerald-700" />
-                  儲存專案檔 (.atplan)
+                  儲存專案檔 (.pflow)
                 </button>
                 <div className="h-px bg-[#EAE2D5] my-1" />
                 <button

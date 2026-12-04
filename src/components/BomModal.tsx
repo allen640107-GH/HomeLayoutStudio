@@ -19,7 +19,7 @@ export function BomModal({
 
   const buildPlainText = () => {
     const lines = [
-      `【築室繪境 AtelierPlan — 家具尺寸與系統櫃清單】`,
+      `【PlanFlow Studio — 家具尺寸與系統櫃清單】`,
       `戶型：${unitName}`,
       `系統櫃／木作櫃合計：約 ${totalCabinetTaiChi} 台尺`,
       `----------------------------------------`,

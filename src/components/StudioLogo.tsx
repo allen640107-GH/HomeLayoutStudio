@@ -1,63 +1,87 @@
-export function StudioLogo({ className = 'w-9 h-9' }: { className?: string }) {
+interface Props {
+  className?: string;
+  animated?: boolean;
+}
+
+export function StudioLogo({ className = 'w-9 h-9', animated = false }: Props) {
   return (
     <svg
-      viewBox="0 0 40 40"
+      viewBox="0 0 44 44"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
-      aria-label="築室繪境 AtelierPlan Logo"
+      aria-label="PlanFlow Studio 繪境家配 Logo"
     >
       <defs>
-        <linearGradient id="apBg" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#352E28" />
-          <stop offset="100%" stopColor="#1E1915" />
+        <linearGradient id="pfBg" x1="0" y1="0" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#342D27" />
+          <stop offset="100%" stopColor="#1B1612" />
         </linearGradient>
-        <linearGradient id="apGold" x1="8" y1="8" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#F1DCC0" />
-          <stop offset="100%" stopColor="#C89F6E" />
+        <linearGradient id="pfGold" x1="8" y1="8" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#F5E2C8" />
+          <stop offset="55%" stopColor="#DFC096" />
+          <stop offset="100%" stopColor="#B88E5C" />
         </linearGradient>
       </defs>
-      {/* Rounded Architectural Monolith Badge */}
-      <rect x="1" y="1" width="38" height="38" rx="11" fill="url(#apBg)" stroke="#4C4238" strokeWidth="1" />
-      {/* Floorplan Outer Walls with Door Opening on Bottom-Right */}
+
+      {/* Monolith Architectural Badge */}
+      <rect
+        x="1"
+        y="1"
+        width="42"
+        height="42"
+        rx="12"
+        fill="url(#pfBg)"
+        stroke="#4E4339"
+        strokeWidth="1.1"
+      />
+
+      {/* Outer Floorplan Walls with Opening */}
       <path
-        d="M11 29V11H29V21"
-        stroke="url(#apGold)"
-        strokeWidth="2.2"
+        d="M12 32V12H32V22"
+        stroke="url(#pfGold)"
+        strokeWidth="2.4"
         strokeLinecap="round"
         strokeLinejoin="round"
+        className={animated ? 'pf-draw-main' : undefined}
       />
       <path
-        d="M11 29H20"
-        stroke="url(#apGold)"
-        strokeWidth="2.2"
+        d="M12 32H21.5"
+        stroke="url(#pfGold)"
+        strokeWidth="2.4"
         strokeLinecap="round"
+        className={animated ? 'pf-draw-main' : undefined}
       />
-      {/* Interior Partition & Isometric Accent */}
+
+      {/* Interior Partition Forming a Subtle Architectural "P / Flow" Space */}
       <path
-        d="M11 19.5H20V11"
-        stroke="#F6F0E6"
-        strokeWidth="1.4"
+        d="M12 21.5H22V12"
+        stroke="#F7F2EA"
+        strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
-        opacity="0.85"
-      />
-      {/* Architectural Door Swing Quarter Arc */}
-      <path
-        d="M29 21V29"
-        stroke="#DFC39D"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-      <path
-        d="M20 29A9 9 0 0 1 29 20"
-        stroke="#DFC39D"
-        strokeWidth="1.2"
-        strokeDasharray="2.2 2"
         opacity="0.9"
+        className={animated ? 'pf-draw-sub' : undefined}
       />
-      {/* Warm Golden Accent Dot (Center Focus) */}
-      <circle cx="15.5" cy="15.2" r="1.6" fill="#DFC39D" />
+
+      {/* Door Leaf + Quarter Swing Flow Arc */}
+      <path
+        d="M32 22V32"
+        stroke="#DFC096"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        className={animated ? 'pf-draw-sub' : undefined}
+      />
+      <path
+        d="M21.5 32A10.5 10.5 0 0 1 32 21.5"
+        stroke="#DFC096"
+        strokeWidth="1.35"
+        strokeDasharray="2.4 2.2"
+        opacity="0.92"
+      />
+
+      {/* Warm Focal Node */}
+      <circle cx="17" cy="16.8" r="1.8" fill="#E6C9A2" />
     </svg>
   );
 }
