@@ -358,13 +358,8 @@ export function exportLayeredSvg(state: ExportSceneState) {
   });
   lines.push(`    </g>`);
 
-  // Layer 6: Text Annotations & Room Labels
+  // Layer 6: Text Annotations & Room Labels (all editable/deletable via textAnnotations)
   lines.push(`    <g id="06_文字備註與圖框">`);
-  unit.labels.forEach((lb) => {
-    lines.push(
-      `      <text x="${lb.x}" y="${lb.y}" text-anchor="middle" font-family="Noto Sans TC, sans-serif" font-weight="600" font-size="14" fill="#5A4E42">${escXml(lb.name)} (${escXml(lb.ping)})</text>`
-    );
-  });
   textAnnotations.forEach((ta) => {
     lines.push(
       `      <text x="${ta.x}" y="${ta.y}" text-anchor="middle" font-family="Noto Sans TC, sans-serif" font-weight="${ta.fontWeight}" font-size="${ta.fontSize}" fill="${ta.color}">${escXml(ta.text)}</text>`

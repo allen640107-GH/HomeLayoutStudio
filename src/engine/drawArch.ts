@@ -46,6 +46,18 @@ export function drawBevelWall(
   style: RenderStyle
 ) {
   ctx.save();
+  if (style === 'modern_luxe') {
+    // Reference editorial architectural style: solid refined slate-charcoal walls with crisp drop shadow
+    setShadow(ctx, 10, 3, 5, 0.24);
+    ctx.fillStyle = '#55585B';
+    ctx.fillRect(x, y, w, h);
+    noShadow(ctx);
+    ctx.strokeStyle = '#3B3E40';
+    ctx.lineWidth = 0.9;
+    ctx.strokeRect(x, y, w, h);
+    ctx.restore();
+    return;
+  }
   setShadow(
     ctx,
     style === 'studio3d' ? 14 : 6,
@@ -514,14 +526,21 @@ export function render2DScene(p: Render2DParams) {
     showClearance,
   } = p;
 
-  ctx.fillStyle = style === 'studio3d' ? '#F3EFE7' : '#FAF6EE';
+  ctx.fillStyle =
+    style === 'modern_luxe'
+      ? '#FFFFFF'
+      : style === 'studio3d'
+        ? '#F3EFE7'
+        : '#FAF6EE';
   ctx.fillRect(0, 0, canvasW, canvasH);
 
-  // Subtle architectural dot grid
-  ctx.fillStyle = 'rgba(130, 118, 102, 0.13)';
-  for (let gx = 18; gx < canvasW; gx += 24) {
-    for (let gy = 18; gy < canvasH; gy += 24) {
-      ctx.fillRect(gx, gy, 1.2, 1.2);
+  // Subtle architectural dot grid (omitted on modern_luxe pure gallery paper)
+  if (style !== 'modern_luxe') {
+    ctx.fillStyle = 'rgba(130, 118, 102, 0.13)';
+    for (let gx = 18; gx < canvasW; gx += 24) {
+      for (let gy = 18; gy < canvasH; gy += 24) {
+        ctx.fillRect(gx, gy, 1.2, 1.2);
+      }
     }
   }
 
@@ -568,7 +587,12 @@ export function render2DScene(p: Render2DParams) {
       unit.interior.h - 16
     );
     if (unit.balcony) {
-      ctx.fillStyle = style === 'studio3d' ? '#D6C4A8' : '#E5D8C3';
+      ctx.fillStyle =
+        style === 'modern_luxe'
+          ? '#D5D8DA'
+          : style === 'studio3d'
+            ? '#D6C4A8'
+            : '#E5D8C3';
       ctx.fillRect(
         unit.balcony.x + 8,
         unit.balcony.y + 8,
@@ -621,24 +645,15 @@ export function render2DScene(p: Render2DParams) {
 
     // Wall AO shadows cast onto floor
     ctx.fillStyle =
-      style === 'studio3d'
-        ? 'rgba(48, 36, 24, 0.14)'
-        : 'rgba(72, 60, 48, 0.09)';
+      style === 'modern_luxe'
+        ? 'rgba(30, 34, 38, 0.14)'
+        : style === 'studio3d'
+          ? 'rgba(48, 36, 24, 0.14)'
+          : 'rgba(72, 60, 48, 0.09)';
     ctx.fillRect(unit.interior.x + 15, unit.interior.y + 15, unit.interior.w - 30, 14);
     ctx.fillRect(unit.interior.x + 15, unit.interior.y + 15, 14, unit.interior.h - 30);
 
-    // Room labels
-    ctx.fillStyle = 'rgba(72, 60, 48, 0.56)';
-    ctx.textAlign = 'center';
-    unit.labels.forEach((lb) => {
-      ctx.font = lb.small
-        ? '600 12px "Noto Sans TC", sans-serif'
-        : '700 15px "Noto Sans TC", sans-serif';
-      ctx.fillText(lb.name, lb.x, lb.y);
-      ctx.font = '500 11px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
-      ctx.fillText(lb.ping, lb.x, lb.y + 16);
-    });
-    ctx.textAlign = 'left';
+    // Note: Room labels are now loaded into editable/deletable textAnnotations!
 
     drawUnitFixedKitchenBath(ctx, unit.id, style);
   } else {
@@ -709,7 +724,12 @@ export function render2DScene(p: Render2DParams) {
     ctx.save();
     ctx.translate(item.x, item.y);
     ctx.rotate((item.rotation * Math.PI) / 180);
+    // In Modern Luxe style, apply refined desaturated editorial contrast filter to furniture!
+    if (style === 'modern_luxe') {
+      ctx.filter = 'saturate(0.42) contrast(1.08) brightness(0.95)';
+    }
     drawFurnitureLocal(ctx, item, style, true);
+    ctx.filter = 'none';
 
     if (item.id === selectedId) {
       ctx.strokeStyle = '#1E82A0';

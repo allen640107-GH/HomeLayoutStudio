@@ -27,6 +27,13 @@ export function getSurfaceTextureCanvas(
 }
 
 function getFloorTones(material: FloorMaterial, style: RenderStyle): string[] {
+  if (style === 'modern_luxe') {
+    // 參考豪宅沉穩內斂風：低飽和煙燻灰橡木與沉穩胡桃色階
+    if (material === 'walnut') return ['#8E7F70', '#827364', '#978879', '#796B5D'];
+    if (material === 'ash') return ['#D1C8BE', '#C7BEB4', '#D8D0C6', '#BEB5AB'];
+    if (material === 'gray_wood') return ['#A9A8A5', '#9E9D9A', '#B2B1AE', '#959491'];
+    return ['#C5B6A4', '#B9A996', '#CEBFAE', '#AE9F8D', '#C0B19F'];
+  }
   if (style === 'watercolor') {
     if (material === 'walnut') return ['#D8C1A8', '#CEB59A', '#DFCBB4', '#C7AC8F'];
     if (material === 'ash') return ['#F7F2E8', '#F2EBD9', '#FAF6EE', '#ECE4D3'];
@@ -78,21 +85,53 @@ export function getFloorTextureCanvas(
     let groutCol = 'rgba(148, 142, 134, 0.36)';
 
     if (material === 'quartz_polished') {
-      bg = style === 'watercolor' ? '#F5F4F0' : '#F3F1EC';
-      veinCol = 'rgba(200, 196, 188, 0.20)';
-      groutCol = 'rgba(155, 150, 142, 0.38)';
+      bg =
+        style === 'modern_luxe'
+          ? '#DADBDC'
+          : style === 'watercolor'
+            ? '#F5F4F0'
+            : '#F3F1EC';
+      veinCol =
+        style === 'modern_luxe'
+          ? 'rgba(120, 124, 128, 0.22)'
+          : 'rgba(200, 196, 188, 0.20)';
+      groutCol =
+        style === 'modern_luxe'
+          ? 'rgba(110, 114, 118, 0.42)'
+          : 'rgba(155, 150, 142, 0.38)';
     } else if (material === 'stone_marble') {
-      bg = style === 'watercolor' ? '#EEF3F5' : '#F2F1EE';
-      veinCol = 'rgba(142, 138, 132, 0.30)';
-      groutCol = 'rgba(150, 146, 140, 0.32)';
+      bg =
+        style === 'modern_luxe'
+          ? '#D8DBDD'
+          : style === 'watercolor'
+            ? '#EEF3F5'
+            : '#F2F1EE';
+      veinCol = 'rgba(125, 128, 132, 0.32)';
+      groutCol = 'rgba(120, 124, 128, 0.36)';
     } else if (material === 'stone_travertine') {
-      bg = style === 'watercolor' ? '#EFE7DA' : '#E7DDD0';
-      veinCol = 'rgba(162, 142, 118, 0.26)';
-      groutCol = 'rgba(140, 126, 108, 0.36)';
+      bg =
+        style === 'modern_luxe'
+          ? '#CFCAC2'
+          : style === 'watercolor'
+            ? '#EFE7DA'
+            : '#E7DDD0';
+      veinCol = 'rgba(135, 126, 114, 0.28)';
+      groutCol = 'rgba(118, 112, 104, 0.38)';
     } else if (material === 'stone_slate') {
-      bg = style === 'watercolor' ? '#DCE0E2' : '#CBC9C4';
-      veinCol = 'rgba(92, 90, 86, 0.22)';
-      groutCol = 'rgba(95, 92, 88, 0.38)';
+      bg =
+        style === 'modern_luxe'
+          ? '#5A5D60'
+          : style === 'watercolor'
+            ? '#DCE0E2'
+            : '#CBC9C4';
+      veinCol =
+        style === 'modern_luxe'
+          ? 'rgba(255, 255, 255, 0.08)'
+          : 'rgba(92, 90, 86, 0.22)';
+      groutCol =
+        style === 'modern_luxe'
+          ? 'rgba(35, 38, 40, 0.55)'
+          : 'rgba(95, 92, 88, 0.38)';
     }
 
     g.fillStyle = bg;
@@ -259,7 +298,14 @@ export function getTileTextureCanvas(
   const g = c.getContext('2d')!;
 
   let bg = '#F2F0EB';
-  if (style === 'watercolor') bg = '#E7F0F3';
+  if (style === 'modern_luxe') {
+    bg =
+      material === 'slate'
+        ? '#55585B'
+        : material === 'travertine'
+          ? '#CFCAC2'
+          : '#D7DADC';
+  } else if (style === 'watercolor') bg = '#E7F0F3';
   else if (material === 'slate') bg = '#D3D1CC';
   else if (material === 'travertine') bg = '#E7DDD0';
   else if (material === 'white') bg = '#FBFBF9';

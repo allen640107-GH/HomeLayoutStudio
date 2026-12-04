@@ -372,6 +372,18 @@ export function strokeBevelRect(
     ctx.stroke();
     return;
   }
+  if (style === 'modern_luxe') {
+    // Crisp architectural editorial dark-charcoal outline + subtle inner sheen
+    ctx.strokeStyle = 'rgba(42, 45, 48, 0.62)';
+    ctx.lineWidth = 1.15;
+    roundRect(ctx, x, y, w, h, r);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.lineWidth = 0.9;
+    roundRect(ctx, x + 1.2, y + 1.2, Math.max(0, w - 2.4), Math.max(0, h - 2.4), Math.max(0, r - 1));
+    ctx.stroke();
+    return;
+  }
   ctx.strokeStyle = 'rgba(72, 54, 36, 0.46)';
   ctx.lineWidth = 1.2;
   roundRect(ctx, x, y, w, h, r);

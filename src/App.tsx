@@ -131,6 +131,19 @@ function buildInitialDoors(u: UnitPreset): ArchDoor[] {
   }));
 }
 
+function buildInitialTexts(u: UnitPreset): TextAnnotation[] {
+  return u.labels.map((lb, idx) => ({
+    id: `txt-init-${u.id}-${idx}`,
+    text: `${lb.name} ${lb.ping}`,
+    x: lb.x,
+    y: lb.y,
+    fontFamily: 'noto_sans',
+    fontWeight: lb.small ? 300 : 500,
+    fontSize: lb.small ? 13 : 15,
+    color: '#463D35',
+  }));
+}
+
 const TEXT_COLORS = [
   { name: '建築炭黑', hex: '#2A241F' },
   { name: '溫潤深褐', hex: '#6B4E2E' },
@@ -315,7 +328,7 @@ export default function App() {
         points: c.points.map((pt) => ({ ...pt })),
       }))
     );
-    setTextAnnotations([]);
+    setTextAnnotations(buildInitialTexts(next));
     setDimLines(buildInitialDims(next));
     setDoors(buildInitialDoors(next));
     setHistory([]);
@@ -670,7 +683,7 @@ export default function App() {
         points: c.points.map((pt) => ({ ...pt })),
       }))
     );
-    setTextAnnotations([]);
+    setTextAnnotations(buildInitialTexts(unit));
     setDimLines(buildInitialDims(unit));
     setDoors(buildInitialDoors(unit));
     setSelectedId(null);
@@ -2008,7 +2021,12 @@ export default function App() {
     [activeCategory]
   );
 
-  const thumbStyle: RenderStyle = viewMode === 'watercolor' ? 'watercolor' : 'studio3d';
+  const thumbStyle: RenderStyle =
+    viewMode === 'watercolor'
+      ? 'watercolor'
+      : viewMode === 'modern_luxe'
+        ? 'modern_luxe'
+        : 'studio3d';
   const selectedCatalog = selectedFurniture
     ? getCatalogItem(selectedFurniture.type)
     : null;
@@ -2691,7 +2709,7 @@ export default function App() {
           </div>
         </div>
 
-        {/* Center: 3 View/Style Mode Switcher */}
+        {/* Center: 4 View/Style Mode Switcher (Warm 2.5D / Watercolor / Modern Luxe Editorial / 2.5D Dollhouse) */}
         <div className="flex items-center gap-0.5 sm:gap-1 bg-[#EFEAE0] p-1 rounded-2xl border border-[#DFD6C7] shrink-0">
           <button
             onClick={() => setViewMode('studio3d')}
@@ -2701,8 +2719,18 @@ export default function App() {
                 : 'text-[#5B5045] hover:bg-white/70'
             }`}
           >
-            ☀️ <span className="hidden xs:inline">立體</span>
-            <span className="hidden sm:inline">渲染</span>
+            ☀️ <span className="hidden sm:inline">暖陽</span>
+          </button>
+          <button
+            onClick={() => setViewMode('modern_luxe')}
+            className={`px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold cursor-pointer transition ${
+              viewMode === 'modern_luxe'
+                ? 'bg-[#2A241F] text-[#FAF7F2] shadow-xs'
+                : 'text-[#5B5045] hover:bg-white/70'
+            }`}
+            title="沉穩內斂現代輕奢風（純白底圖＋深石灰牆體＋煙燻木紋）"
+          >
+            🖤 <span className="hidden sm:inline">沉穩</span>
           </button>
           <button
             onClick={() => setViewMode('watercolor')}
@@ -2712,8 +2740,7 @@ export default function App() {
                 : 'text-[#5B5045] hover:bg-white/70'
             }`}
           >
-            🎨 <span className="hidden xs:inline">水彩</span>
-            <span className="hidden sm:inline">手繪</span>
+            🎨 <span className="hidden sm:inline">水彩</span>
           </button>
           <button
             onClick={() => setViewMode('iso')}
