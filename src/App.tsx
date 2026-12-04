@@ -244,7 +244,6 @@ export default function App() {
   const pasteCountRef = useRef<number>(0);
 
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
-  const [floorMenuOpen, setFloorMenuOpen] = useState(false);
   const [mobileDrawer, setMobileDrawer] = useState<
     'none' | 'tools' | 'catalog' | 'settings'
   >('none');
@@ -1304,7 +1303,6 @@ export default function App() {
   const handlePointerDown = async (e: React.PointerEvent<HTMLCanvasElement>) => {
     setFileMenuOpen(false);
     setUnitMenuOpen(false);
-    setFloorMenuOpen(false);
     if (viewMode === 'iso') {
       dragRef.current = {
         kind: 'pan',
@@ -2465,17 +2463,17 @@ export default function App() {
 
           <div className="hidden sm:block h-5 w-px bg-[#DFD6C7] shrink-0" />
 
-          {/* Unified Project / Unit / Floor Material Dropdown Cluster */}
+          {/* Unified Project & Unit Dropdown Cluster */}
           <div className="flex items-center gap-1.5">
-            {/* 1. File / Project Menu (No duplicate Save/Export!) */}
+            {/* 1. File / Project Menu (Includes Save .pflow, zero duplicates!) */}
             <div className="relative">
               <button
                 onClick={() => {
                   setFileMenuOpen((v) => !v);
                   setUnitMenuOpen(false);
-                  setFloorMenuOpen(false);
                 }}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                title={isDirty ? '檔案管理（有尚未儲存的變更）' : '檔案與專案管理'}
+                className={`relative flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
                   fileMenuOpen
                     ? 'bg-[#2A241F] text-[#FAF7F2] border-[#2A241F]'
                     : 'bg-white border-[#D8CEBE] hover:bg-[#F3EDE3] text-[#2A241F]'
@@ -2483,9 +2481,12 @@ export default function App() {
               >
                 <span>檔案</span>
                 <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                {isDirty && (
+                  <span className="w-2 h-2 rounded-full bg-amber-500 absolute -top-0.5 -right-0.5 ring-2 ring-white" />
+                )}
               </button>
               {fileMenuOpen && (
-                <div className="absolute left-0 top-full mt-1.5 w-56 bg-[#FAF8F4] border border-[#D8CEBE] rounded-2xl shadow-xl p-1.5 z-50 text-xs space-y-0.5">
+                <div className="absolute left-0 top-full mt-1.5 w-60 bg-[#FAF8F4] border border-[#D8CEBE] rounded-2xl shadow-xl p-1.5 z-50 text-xs space-y-0.5">
                   {/* Mobile-only project name fallback (hidden on sm+ to avoid duplicating header input) */}
                   <div className="sm:hidden px-2.5 py-1.5 border-b border-[#EAE2D5] mb-1">
                     <div className="text-[10px] text-[#8C7E70] mb-0.5">專案名稱</div>
@@ -2500,15 +2501,20 @@ export default function App() {
                     />
                   </div>
                   <button
-                    onClick={() => {
-                      setFileMenuOpen(false);
-                      setShowStartHub(true);
-                    }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
+                    onClick={handleSaveProjectFile}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-emerald-50/80 hover:bg-emerald-100/80 text-left font-bold text-[#1F4A34] cursor-pointer"
                   >
-                    <Sparkles className="w-4 h-4 text-[#A0703B]" />
-                    開啟啟動大廳 (Start Hub)
+                    <span className="flex items-center gap-2">
+                      <Save className="w-4 h-4 text-emerald-700" />
+                      儲存專案檔 (.pflow)
+                    </span>
+                    {isDirty && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500 text-white font-bold">
+                        未存
+                      </span>
+                    )}
                   </button>
+                  <div className="h-px bg-[#EAE2D5] my-1" />
                   <button
                     onClick={handleNewBlankProject}
                     className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
@@ -2525,6 +2531,16 @@ export default function App() {
                   >
                     <FolderOpen className="w-4 h-4 text-[#246D8A]" />
                     開啟本機舊檔 (.pflow)
+                  </button>
+                  <button
+                    onClick={() => {
+                      setFileMenuOpen(false);
+                      setShowStartHub(true);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4 text-[#A0703B]" />
+                    開啟啟動大廳 (Start Hub)
                   </button>
                   <div className="h-px bg-[#EAE2D5] my-1" />
                   <button
@@ -2557,7 +2573,6 @@ export default function App() {
                 onClick={() => {
                   setUnitMenuOpen((v) => !v);
                   setFileMenuOpen(false);
-                  setFloorMenuOpen(false);
                 }}
                 className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs cursor-pointer max-w-[195px] transition ${
                   unitMenuOpen
@@ -2671,105 +2686,14 @@ export default function App() {
                 </div>
               )}
             </div>
-
-            {/* 3. Consolidated Floor & Tile Material Popover (Replaces 3 separate selects!) */}
-            <div className="hidden md:block relative">
-              <button
-                onClick={() => {
-                  setFloorMenuOpen((v) => !v);
-                  setFileMenuOpen(false);
-                  setUnitMenuOpen(false);
-                }}
-                title="設定全室主地坪、廚衛磁磚與磚縫分割尺寸"
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
-                  floorMenuOpen
-                    ? 'bg-[#2A241F] text-[#FAF7F2] border-[#2A241F]'
-                    : 'bg-white hover:bg-[#F3EDE3] border-[#D8CEBE] text-[#3F362E]'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5 opacity-80" />
-                <span>地坪材質</span>
-                <ChevronDown className="w-3.5 h-3.5 opacity-70" />
-              </button>
-
-              {floorMenuOpen && (
-                <div className="absolute left-0 top-full mt-1.5 w-72 bg-[#FAF8F4] border border-[#D8CEBE] rounded-2xl shadow-2xl p-3 z-50 text-xs space-y-3">
-                  <div className="flex items-center justify-between border-b border-[#EAE2D5] pb-1.5">
-                    <span className="font-bold text-[#2A241F]">全室地坪與磁磚設定</span>
-                    <span className="text-[10px] text-[#8C7E70]">1:1 實寸比例</span>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-[#6E5B47]">
-                      全室主地坪
-                    </label>
-                    <select
-                      value={floorMat}
-                      onChange={(e) => {
-                        setFloorMat(e.target.value as FloorMaterial);
-                        setIsDirty(true);
-                      }}
-                      className="w-full bg-white border border-[#DDD5C7] rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#2A241F] cursor-pointer outline-none"
-                    >
-                      {FLOOR_MATERIALS.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-[#6E5B47]">
-                      廚衛／陽台磁磚
-                    </label>
-                    <select
-                      value={tileMat}
-                      onChange={(e) => {
-                        setTileMat(e.target.value as TileMaterial);
-                        setIsDirty(true);
-                      }}
-                      className="w-full bg-white border border-[#DDD5C7] rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#2A241F] cursor-pointer outline-none"
-                    >
-                      {TILE_MATERIALS.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-[#6E5B47]">
-                      拋光石英磚／石材分割大小
-                    </label>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {TILE_GRID_SIZES.map((g) => (
-                        <button
-                          key={g.size}
-                          onClick={() => {
-                            setTileGridSize(g.size);
-                            setIsDirty(true);
-                          }}
-                          className={`py-1.5 px-2 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
-                            tileGridSize === g.size
-                              ? 'bg-[#2A241F] text-white border-[#2A241F]'
-                              : 'bg-white border-[#DDD5C7] text-[#4A4036] hover:bg-[#F3EDE3]'
-                          }`}
-                        >
-                          {g.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
           </div>
         </div>
 
-        {/* GROUP 3 (Center): 4 View/Style Mode Switcher (+ inline Iso Rotate when in 2.5D) */}
+        {/* GROUP 3 (Center): 4 Render Style / View Mode Switcher (+ inline Iso Rotate) */}
         <div className="flex items-center gap-0.5 sm:gap-1 bg-[#EFEAE0] p-1 rounded-2xl border border-[#DFD6C7] shrink-0">
+          <span className="hidden xl:inline text-[11px] font-bold text-[#85786A] pl-2 pr-1">
+            渲染風格
+          </span>
           <button
             onClick={() => setViewMode('studio3d')}
             className={`px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold cursor-pointer transition ${
@@ -2826,7 +2750,7 @@ export default function App() {
           )}
         </div>
 
-        {/* GROUP 4 (Right): Edit | Primary Save & Export | Utilities */}
+        {/* GROUP 4 (Right): Edit | Export | Utilities */}
         <div className="flex items-center gap-1.5 shrink-0">
           {/* Edit Actions */}
           <div className="flex items-center gap-1">
@@ -2852,32 +2776,15 @@ export default function App() {
 
           <div className="hidden sm:block h-5 w-px bg-[#DFD6C7]" />
 
-          {/* Primary Save & Export Actions (Single source of truth, not duplicated in File menu) */}
-          <div className="flex items-center gap-1">
-            <button
-              onClick={handleSaveProjectFile}
-              className="relative flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-white border border-[#DDD5C7] text-xs font-bold text-[#3F362E] hover:bg-[#F3EDE3] cursor-pointer"
-              title={
-                isDirty
-                  ? '有尚未儲存的變更，點擊儲存專案檔 (.pflow)'
-                  : '儲存專案檔 (.pflow)'
-              }
-            >
-              <Save className="w-3.5 h-3.5 text-emerald-700" />
-              <span className="hidden sm:inline">存檔</span>
-              {isDirty && (
-                <span className="w-2 h-2 rounded-full bg-amber-500 absolute -top-0.5 -right-0.5 ring-2 ring-white" />
-              )}
-            </button>
-            <button
-              onClick={() => setShowExportModal(true)}
-              className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#2A241F] text-[#FAF7F2] text-[11px] sm:text-xs font-bold hover:opacity-90 cursor-pointer"
-              title="匯出高解析 PNG 或 Adobe Illustrator 向量圖檔"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">匯出</span>
-            </button>
-          </div>
+          {/* Primary Export CTA */}
+          <button
+            onClick={() => setShowExportModal(true)}
+            className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#2A241F] text-[#FAF7F2] text-[11px] sm:text-xs font-bold hover:opacity-90 cursor-pointer"
+            title="匯出高解析 PNG 或 Adobe Illustrator 向量圖檔"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">匯出</span>
+          </button>
 
           <div className="hidden md:block h-5 w-px bg-[#DFD6C7]" />
 
@@ -2904,8 +2811,77 @@ export default function App() {
       {/* MAIN RESPONSIVE WORKSPACE */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
         {/* DESKTOP LEFT TOOL DOCK */}
-        <aside className="hidden lg:flex w-[166px] shrink-0 bg-[#FAF8F4] border-r border-[#DDD5C7] p-2.5 flex-col overflow-y-auto studio-scroll">
+        <aside className="hidden lg:flex w-[166px] shrink-0 bg-[#FAF8F4] border-r border-[#DDD5C7] p-2.5 flex-col gap-2.5 overflow-y-auto studio-scroll">
           {renderToolPanelContent()}
+
+          {/* Whole-room Floor & Tile Material Controls (Desktop Left Dock, never in top bar!) */}
+          <div className="h-px bg-[#E5DDD0] shrink-0" />
+          <div className="space-y-2 pb-2">
+            <div className="text-[11px] font-bold text-[#85786A] px-1">
+              全室地坪與磁磚
+            </div>
+            <div className="space-y-1">
+              <label className="text-[10px] font-semibold text-[#7A6B5C] px-1">
+                主地坪材質
+              </label>
+              <select
+                value={floorMat}
+                onChange={(e) => {
+                  setFloorMat(e.target.value as FloorMaterial);
+                  setIsDirty(true);
+                }}
+                className="w-full bg-white border border-[#DDD5C7] rounded-xl px-2 py-1.5 text-[11px] font-semibold text-[#2A241F] cursor-pointer outline-none"
+              >
+                {FLOOR_MATERIALS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-[10px] font-semibold text-[#7A6B5C] px-1">
+                廚衛／陽台磁磚
+              </label>
+              <select
+                value={tileMat}
+                onChange={(e) => {
+                  setTileMat(e.target.value as TileMaterial);
+                  setIsDirty(true);
+                }}
+                className="w-full bg-white border border-[#DDD5C7] rounded-xl px-2 py-1.5 text-[11px] font-semibold text-[#2A241F] cursor-pointer outline-none"
+              >
+                {TILE_MATERIALS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-[10px] font-semibold text-[#7A6B5C] px-1">
+                磁磚分割尺寸 (cm)
+              </label>
+              <div className="grid grid-cols-2 gap-1">
+                {TILE_GRID_SIZES.map((g) => (
+                  <button
+                    key={g.size}
+                    onClick={() => {
+                      setTileGridSize(g.size);
+                      setIsDirty(true);
+                    }}
+                    className={`py-1 px-1 rounded-lg border text-[10px] font-bold cursor-pointer transition ${
+                      tileGridSize === g.size
+                        ? 'bg-[#2A241F] text-white border-[#2A241F]'
+                        : 'bg-white border-[#DDD5C7] text-[#4A4036] hover:bg-[#F3EDE3]'
+                    }`}
+                  >
+                    {g.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </aside>
 
         {/* CENTER INTERACTIVE CANVAS + FIXED CORNER HUD */}
