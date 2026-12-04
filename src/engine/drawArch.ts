@@ -54,12 +54,13 @@ export function drawBevelWall(
   y: number,
   w: number,
   h: number,
-  style: RenderStyle
+  style: RenderStyle,
+  showShadows = true
 ) {
   ctx.save();
   if (style === 'modern_luxe') {
     // Reference editorial architectural style: solid refined slate-charcoal walls with crisp drop shadow
-    setShadow(ctx, 16, 6, 9, 0.36, true);
+    if (showShadows) setShadow(ctx, 16, 6, 9, 0.36, true);
     ctx.fillStyle = '#55585B';
     ctx.fillRect(x, y, w, h);
     noShadow(ctx);
@@ -69,13 +70,15 @@ export function drawBevelWall(
     ctx.restore();
     return;
   }
-  setShadow(
-    ctx,
-    style === 'studio3d' ? 18 : 7,
-    style === 'studio3d' ? 7 : 3,
-    style === 'studio3d' ? 10 : 4,
-    style === 'studio3d' ? 0.38 : 0.16
-  );
+  if (showShadows) {
+    setShadow(
+      ctx,
+      style === 'studio3d' ? 18 : 7,
+      style === 'studio3d' ? 7 : 3,
+      style === 'studio3d' ? 10 : 4,
+      style === 'studio3d' ? 0.38 : 0.16
+    );
+  }
   ctx.fillStyle = style === 'studio3d' ? '#4C443C' : '#3E3731';
   roundRect(ctx, x, y, w, h, 2);
   ctx.fill();
@@ -103,17 +106,20 @@ export function drawBevelWall(
 function drawRCColumn(
   ctx: CanvasRenderingContext2D,
   col: ArchColumn,
-  style: RenderStyle
+  style: RenderStyle,
+  showShadows = true
 ) {
   ctx.save();
-  setShadow(
-    ctx,
-    style === 'watercolor' ? 7 : 16,
-    style === 'watercolor' ? 3 : 6,
-    style === 'watercolor' ? 4 : 9,
-    style === 'watercolor' ? 0.18 : 0.38,
-    style === 'modern_luxe'
-  );
+  if (showShadows) {
+    setShadow(
+      ctx,
+      style === 'watercolor' ? 7 : 16,
+      style === 'watercolor' ? 3 : 6,
+      style === 'watercolor' ? 4 : 9,
+      style === 'watercolor' ? 0.18 : 0.38,
+      style === 'modern_luxe'
+    );
+  }
   ctx.fillStyle =
     style === 'modern_luxe'
       ? '#434649'
@@ -238,7 +244,8 @@ function drawCNSDoor(
   ctx: CanvasRenderingContext2D,
   d: ArchDoor,
   style: RenderStyle,
-  isSelected = false
+  isSelected = false,
+  showShadows = true
 ) {
   ctx.save();
   ctx.fillStyle = isSelected ? '#1E82A0' : d.entry ? '#5E4632' : '#7D6650';
@@ -266,7 +273,7 @@ function drawCNSDoor(
   ctx.save();
   ctx.translate(d.hx, d.hy);
   ctx.rotate(rad2);
-  setShadow(ctx, 4, 1, 2, 0.22);
+  if (showShadows) setShadow(ctx, 4, 1, 2, 0.22);
   ctx.fillStyle = isSelected ? '#2C8EB0' : d.entry ? '#7B5B3E' : '#C9AA85';
   roundRect(ctx, 0, -2.5, d.w - 4, 5, 1.5);
   ctx.fill();
@@ -481,6 +488,7 @@ export interface Render2DParams {
   hoverWorldPt: Point | null;
   selectedId: string | null;
   showDims: boolean;
+  showShadows?: boolean;
   zoom: number;
   panX: number;
   panY: number;
@@ -537,6 +545,7 @@ export function render2DScene(p: Render2DParams) {
     hoverWorldPt,
     selectedId,
     showDims,
+    showShadows = true,
     zoom,
     panX,
     panY,
@@ -667,14 +676,16 @@ export function render2DScene(p: Render2DParams) {
     }
 
     // Wall AO shadows cast onto floor
-    ctx.fillStyle =
-      style === 'modern_luxe'
-        ? 'rgba(30, 34, 38, 0.14)'
-        : style === 'studio3d'
-          ? 'rgba(48, 36, 24, 0.14)'
-          : 'rgba(72, 60, 48, 0.09)';
-    ctx.fillRect(unit.interior.x + 15, unit.interior.y + 15, unit.interior.w - 30, 14);
-    ctx.fillRect(unit.interior.x + 15, unit.interior.y + 15, 14, unit.interior.h - 30);
+    if (showShadows) {
+      ctx.fillStyle =
+        style === 'modern_luxe'
+          ? 'rgba(30, 34, 38, 0.14)'
+          : style === 'studio3d'
+            ? 'rgba(48, 36, 24, 0.14)'
+            : 'rgba(72, 60, 48, 0.09)';
+      ctx.fillRect(unit.interior.x + 15, unit.interior.y + 15, unit.interior.w - 30, 14);
+      ctx.fillRect(unit.interior.x + 15, unit.interior.y + 15, 14, unit.interior.h - 30);
+    }
 
     // Note: Room labels are now loaded into editable/deletable textAnnotations!
 
@@ -713,7 +724,7 @@ export function render2DScene(p: Render2DParams) {
       if (inkImg) {
         ctx.save();
         ctx.globalAlpha = customInk.opacity;
-        if (style === 'studio3d' || style === 'modern_luxe') {
+        if (showShadows && (style === 'studio3d' || style === 'modern_luxe')) {
           setShadow(ctx, 10, 4, 6, 0.32, style === 'modern_luxe');
         }
         ctx.drawImage(inkImg, customInk.offsetX, customInk.offsetY, iwCm, ihCm);
@@ -738,7 +749,7 @@ export function render2DScene(p: Render2DParams) {
 
   // Curved Cabinets
   curvedCabinets.forEach((cab) =>
-    drawCurvedCabinet(ctx, cab, style, cab.id === selectedId)
+    drawCurvedCabinet(ctx, cab, style, cab.id === selectedId, showShadows)
   );
 
   // Furniture sorted by Z-layer (rug -> chair -> furniture -> table -> decor)
@@ -796,14 +807,16 @@ export function render2DScene(p: Render2DParams) {
       og.restore();
 
       // Cast real architectural directional drop shadow on main canvas (world-scaled, unclipped!)
-      if (style === 'studio3d' || style === 'modern_luxe') {
-        const blur = isTall ? 18 : 14;
-        const ox = isTall ? 7 : 5.5;
-        const oy = isTall ? 10 : 8;
-        const alpha = isGlass ? 0.2 : isTall ? 0.36 : 0.32;
-        setShadow(ctx, blur, ox, oy, alpha, style === 'modern_luxe');
-      } else {
-        setShadow(ctx, 7, 3, 4, isGlass ? 0.1 : 0.16, false);
+      if (showShadows) {
+        if (style === 'studio3d' || style === 'modern_luxe') {
+          const blur = isTall ? 18 : 14;
+          const ox = isTall ? 7 : 5.5;
+          const oy = isTall ? 10 : 8;
+          const alpha = isGlass ? 0.2 : isTall ? 0.36 : 0.32;
+          setShadow(ctx, blur, ox, oy, alpha, style === 'modern_luxe');
+        } else {
+          setShadow(ctx, 7, 3, 4, isGlass ? 0.1 : 0.16, false);
+        }
       }
       ctx.drawImage(off, -boxW / 2, -boxH / 2, boxW, boxH);
       noShadow(ctx);
@@ -837,13 +850,13 @@ export function render2DScene(p: Render2DParams) {
   });
 
   // Architectural Walls, Columns, Shafts, Windows & Interactive Doors
-  unit.walls.forEach((w) => drawBevelWall(ctx, w.x, w.y, w.w, w.h, style));
-  unit.columns.forEach((c) => drawRCColumn(ctx, c, style));
+  unit.walls.forEach((w) => drawBevelWall(ctx, w.x, w.y, w.w, w.h, style, showShadows));
+  unit.columns.forEach((c) => drawRCColumn(ctx, c, style, showShadows));
   unit.shafts.forEach((s) => drawPipeShaft(ctx, s));
   if (unit.slidingDoor) drawSlidingDoor(ctx, unit.slidingDoor);
   unit.windows.forEach((win) => drawCNSWindow(ctx, win));
   doors.forEach((d, idx) =>
-    drawCNSDoor(ctx, d, style, (d.id || `door-${idx}`) === selectedId)
+    drawCNSDoor(ctx, d, style, (d.id || `door-${idx}`) === selectedId, showShadows)
   );
 
   if (showDims) {

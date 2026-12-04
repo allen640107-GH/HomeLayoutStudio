@@ -218,6 +218,7 @@ export default function App() {
   const patchStartRef = useRef<Point | null>(null);
 
   const [showDims, setShowDims] = useState<boolean>(true);
+  const [showShadows, setShowShadows] = useState<boolean>(true);
   const [showClearance, setShowClearance] = useState<boolean>(false);
   const [snapToWalls, setSnapToWalls] = useState<boolean>(true);
 
@@ -849,6 +850,7 @@ export default function App() {
         hoverWorldPt,
         selectedId,
         showDims,
+        showShadows,
         zoom,
         panX: pan.x,
         panY: pan.y,
@@ -890,6 +892,7 @@ export default function App() {
     hoverWorldPt,
     selectedId,
     showDims,
+    showShadows,
     isoQuarter,
     zoom,
     pan,
@@ -1891,6 +1894,7 @@ export default function App() {
     dimLines,
     doors,
     showDims,
+    showShadows,
     customInk,
     inkImageCache: inkImgCacheRef.current,
   });
@@ -2340,6 +2344,15 @@ export default function App() {
             type="checkbox"
             checked={showDims}
             onChange={(e) => setShowDims(e.target.checked)}
+            className="accent-[#2A241F]"
+          />
+        </label>
+        <label className="flex items-center justify-between cursor-pointer">
+          <span className="font-semibold">顯示立體陰影</span>
+          <input
+            type="checkbox"
+            checked={showShadows}
+            onChange={(e) => setShowShadows(e.target.checked)}
             className="accent-[#2A241F]"
           />
         </label>

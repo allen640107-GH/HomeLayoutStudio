@@ -1868,18 +1868,21 @@ export function drawCurvedCabinet(
   ctx: CanvasRenderingContext2D,
   cab: CurvedCabinetItem,
   style: RenderStyle,
-  isSelected = false
+  isSelected = false,
+  showShadows = true
 ) {
   if (cab.points.length < 2) return;
   ctx.save();
-  setShadow(
-    ctx,
-    style === 'watercolor' ? 7 : 15,
-    style === 'watercolor' ? 3 : 6,
-    style === 'watercolor' ? 4 : 8.5,
-    style === 'watercolor' ? 0.16 : 0.34,
-    style === 'modern_luxe'
-  );
+  if (showShadows) {
+    setShadow(
+      ctx,
+      style === 'watercolor' ? 7 : 15,
+      style === 'watercolor' ? 3 : 6,
+      style === 'watercolor' ? 4 : 8.5,
+      style === 'watercolor' ? 0.16 : 0.34,
+      style === 'modern_luxe'
+    );
+  }
 
   ctx.lineJoin = cab.cornerRadius > 0 ? 'round' : 'miter';
   ctx.lineCap = 'butt';

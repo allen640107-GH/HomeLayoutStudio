@@ -58,6 +58,7 @@ export interface ExportSceneState {
   dimLines: DimensionLineItem[];
   doors: ArchDoor[];
   showDims: boolean;
+  showShadows?: boolean;
   customInk: CustomInkLayer | null;
   inkImageCache: Map<string, HTMLImageElement>;
 }
@@ -120,6 +121,7 @@ export function exportHighResPng(
       hoverWorldPt: null,
       selectedId: null, // 乾淨輸出，隱藏所有選取框！
       showDims: state.showDims,
+      showShadows: state.showShadows ?? true,
       zoom: 1,
       panX: 0,
       panY: 0,
