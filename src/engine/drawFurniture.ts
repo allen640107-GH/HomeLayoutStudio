@@ -1,10 +1,103 @@
 import type {
   CurvedCabinetItem,
   FurnitureItem,
+  FurnitureType,
   RenderStyle,
   TableMaterial,
 } from '../types/plan';
 import { getFabricPattern, getFurnitureWoodPattern } from './textures';
+
+export interface MaterialOption {
+  id: TableMaterial;
+  label: string;
+  defaultColor?: string;
+  defaultShade?: string;
+  paletteKind?: 'wood' | 'stone' | 'fabric' | 'appliance';
+}
+
+/**
+ * 依真實室內設計與物理常識，為每種家具嚴格區分「合理可選材質」：
+ * - 絕不出現「石材沙發 / 玻璃床 / 石材衣櫃」等不合理選項！
+ */
+export function getAllowedMaterials(type: FurnitureType): MaterialOption[] {
+  switch (type) {
+    case 'dining_set_round':
+    case 'dining_set_rect':
+    case 'coffee_table':
+    case 'coffee_table_stone_rect':
+    case 'coffee_table_stone_round':
+      return [
+        { id: 'wood', label: '木紋', defaultColor: '#C89E70', defaultShade: '#9B7247', paletteKind: 'wood' },
+        { id: 'stone', label: '石材', defaultColor: '#F3F1ED', defaultShade: '#CFCBC3', paletteKind: 'stone' },
+        { id: 'glass', label: '玻璃', defaultColor: '#CDE4EC', defaultShade: '#769EAD', paletteKind: 'appliance' },
+        { id: 'terrazzo', label: '磨石子', defaultColor: '#EDE8DF', defaultShade: '#C5B8A3', paletteKind: 'stone' },
+      ];
+    case 'desk':
+      return [
+        { id: 'wood', label: '木紋', defaultColor: '#C8A074', defaultShade: '#9D754A', paletteKind: 'wood' },
+        { id: 'stone', label: '岩板石材', defaultColor: '#ECEAE5', defaultShade: '#C5C1B8', paletteKind: 'stone' },
+        { id: 'glass', label: '強化玻璃', defaultColor: '#CDE4EC', defaultShade: '#769EAD', paletteKind: 'appliance' },
+        { id: 'lacquer', label: '霧面烤漆', defaultColor: '#EFECE6', defaultShade: '#CFC8BC', paletteKind: 'wood' },
+      ];
+    case 'tv_console':
+    case 'cabinet':
+    case 'cabinet_l':
+    case 'nightstand':
+      // 櫃體可做木紋、石材檯面、霧面烤漆，但排除全玻璃與布料
+      return [
+        { id: 'wood', label: '木紋', defaultColor: '#C89F72', defaultShade: '#9B7247', paletteKind: 'wood' },
+        { id: 'stone', label: '石材檯面', defaultColor: '#F0EDE7', defaultShade: '#C8C3B9', paletteKind: 'stone' },
+        { id: 'lacquer', label: '霧面烤漆', defaultColor: '#ECE6DC', defaultShade: '#CBC1B2', paletteKind: 'wood' },
+      ];
+    case 'wardrobe':
+    case 'wardrobe_l':
+      // 衣櫃可做木紋、霧面烤漆、鋁框玻璃，但絕對排除石材！
+      return [
+        { id: 'wood', label: '木紋', defaultColor: '#DAC8B2', defaultShade: '#B59E84', paletteKind: 'wood' },
+        { id: 'lacquer', label: '霧面烤漆', defaultColor: '#EDE8DF', defaultShade: '#CCC3B5', paletteKind: 'wood' },
+        { id: 'glass', label: '鋁框玻璃', defaultColor: '#D6E4E8', defaultShade: '#7F9AA6', paletteKind: 'appliance' },
+      ];
+    case 'sofa_l':
+    case 'sofa_i':
+      // 沙發僅限軟裝面料：亞麻編織、真皮皮革、絲絨（絕無木紋/石材/玻璃）
+      return [
+        { id: 'fabric', label: '亞麻編織', paletteKind: 'fabric' },
+        { id: 'leather', label: '真皮皮革', defaultColor: '#B88963', defaultShade: '#8C603E', paletteKind: 'fabric' },
+        { id: 'velvet', label: '柔光絲絨', defaultColor: '#7C9381', defaultShade: '#566E5B', paletteKind: 'fabric' },
+      ];
+    case 'bed_double':
+    case 'bed_single':
+      // 床品僅限織品：亞麻編織、純棉素面、絲絨
+      return [
+        { id: 'fabric', label: '亞麻編織', paletteKind: 'fabric' },
+        { id: 'lacquer', label: '純棉素面', paletteKind: 'fabric' },
+        { id: 'velvet', label: '柔光絲絨', paletteKind: 'fabric' },
+      ];
+    case 'chair':
+      return [
+        { id: 'fabric', label: '布面坐墊', paletteKind: 'fabric' },
+        { id: 'leather', label: '真皮坐墊', defaultColor: '#B88963', defaultShade: '#8C603E', paletteKind: 'fabric' },
+        { id: 'wood', label: '全實木', defaultColor: '#C89E70', defaultShade: '#9B7247', paletteKind: 'wood' },
+      ];
+    case 'fridge':
+    case 'washer':
+      // 家電：霧面烤漆、拉絲金屬、鏡面玻璃（無木紋/石材/布料）
+      return [
+        { id: 'lacquer', label: '霧面烤漆', defaultColor: '#ECEFF2', defaultShade: '#C4CCD4', paletteKind: 'appliance' },
+        { id: 'metal', label: '拉絲金屬', defaultColor: '#C9D0D7', defaultShade: '#8D97A2', paletteKind: 'appliance' },
+        { id: 'glass', label: '鏡面玻璃', defaultColor: '#D8E5EA', defaultShade: '#8EA5B0', paletteKind: 'appliance' },
+      ];
+    case 'rug_rect':
+    case 'rug_round':
+      return [
+        { id: 'fabric', label: '亞麻平織', paletteKind: 'fabric' },
+        { id: 'velvet', label: '柔順絨毯', paletteKind: 'fabric' },
+      ];
+    default:
+      // 汽車、盆栽不顯示家具材質切換
+      return [];
+  }
+}
 
 /**
  * 計算圓餐桌／長餐桌的「不重疊最大座椅數」與「依尺寸自動建議座椅數」
@@ -122,6 +215,75 @@ function fillTableSurface(
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+    return;
+  }
+
+  if (mat === 'lacquer') {
+    // Minimalist matte painted finish with smooth gradient
+    const lg = ctx.createLinearGradient(x, y, x + w, y + h);
+    lg.addColorStop(0, col);
+    lg.addColorStop(1, shade);
+    ctx.fillStyle = lg;
+    ctx.fillRect(x, y, w, h);
+    return;
+  }
+
+  if (mat === 'metal') {
+    // Brushed metallic sheen
+    const mg = ctx.createLinearGradient(x, y, x + w, y + h);
+    mg.addColorStop(0, '#F4F7FA');
+    mg.addColorStop(0.35, col);
+    mg.addColorStop(0.65, '#FFFFFF');
+    mg.addColorStop(1, shade);
+    ctx.fillStyle = mg;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 0.6;
+    for (let ly = y + 3; ly < y + h; ly += 4) {
+      ctx.beginPath();
+      ctx.moveTo(x, ly);
+      ctx.lineTo(x + w, ly);
+      ctx.stroke();
+    }
+    return;
+  }
+
+  if (mat === 'leather') {
+    // Smooth warm leather highlight gradient
+    const lg = ctx.createRadialGradient(
+      x + w * 0.32,
+      y + h * 0.3,
+      4,
+      x + w * 0.5,
+      y + h * 0.5,
+      Math.max(w, h) * 0.8
+    );
+    lg.addColorStop(0, 'rgba(255,248,238,0.28)');
+    lg.addColorStop(0.3, col);
+    lg.addColorStop(1, shade);
+    ctx.fillStyle = col;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = lg;
+    ctx.fillRect(x, y, w, h);
+    return;
+  }
+
+  if (mat === 'velvet') {
+    // Plush velvet sheen
+    ctx.fillStyle = col;
+    ctx.fillRect(x, y, w, h);
+    const vg = ctx.createLinearGradient(x, y, x + w, y + h);
+    vg.addColorStop(0, 'rgba(255,255,255,0.22)');
+    vg.addColorStop(0.5, 'rgba(255,255,255,0.0)');
+    vg.addColorStop(1, 'rgba(20,16,12,0.26)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(x, y, w, h);
+    return;
+  }
+
+  if (mat === 'fabric') {
+    ctx.fillStyle = getFabricPattern(ctx, col, shade) || col;
+    ctx.fillRect(x, y, w, h);
     return;
   }
 
@@ -283,12 +445,12 @@ export function drawFurnitureLocal(
       roundRect(ctx, x + 5, y + hbH, w - 10, h - hbH - 5, 5);
       ctx.fill();
 
-      // Parameterized fabric duvet (ONLY duvet changes color, pillows stay white!)
+      // Parameterized fabric duvet (supports fabric / cotton lacquer / velvet!)
+      const bedMat: TableMaterial = item.tableMaterial || 'fabric';
       ctx.save();
       roundRect(ctx, x + 4, y + h * 0.34, w - 8, h * 0.63, 6);
       ctx.clip();
-      ctx.fillStyle = getFabricPattern(ctx, col, shade) || col;
-      ctx.fillRect(x + 4, y + h * 0.34, w - 8, h * 0.63);
+      fillTableSurface(ctx, bedMat, col, shade, x + 4, y + h * 0.34, w - 8, h * 0.63);
       const lg = ctx.createLinearGradient(x, y + h * 0.34, x + w, y + h);
       lg.addColorStop(0, 'rgba(255,255,255,0.32)');
       lg.addColorStop(0.5, 'rgba(255,255,255,0)');
@@ -375,10 +537,13 @@ export function drawFurnitureLocal(
     }
 
     case 'nightstand': {
+      const nsMat: TableMaterial = item.tableMaterial || 'wood';
       if (withShadow) setShadow(ctx, 10, 4, 6, 0.24);
-      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      ctx.save();
       roundRect(ctx, x, y, w, h, 5);
-      ctx.fill();
+      ctx.clip();
+      fillTableSurface(ctx, nsMat, col, shade, x, y, w, h);
+      ctx.restore();
       noShadow(ctx);
       strokeBevelRect(ctx, x, y, w, h, 5, style);
 
@@ -408,6 +573,7 @@ export function drawFurnitureLocal(
     }
 
     case 'sofa_l': {
+      const sofaMat: TableMaterial = item.tableMaterial || 'fabric';
       if (withShadow)
         setShadow(
           ctx,
@@ -416,11 +582,16 @@ export function drawFurnitureLocal(
           9,
           style === 'studio3d' ? 0.28 : 0.16
         );
-      ctx.fillStyle = getFabricPattern(ctx, col, shade) || col;
+      ctx.save();
       roundRect(ctx, x, y, w, h * 0.54, 10);
-      ctx.fill();
+      ctx.clip();
+      fillTableSurface(ctx, sofaMat, col, shade, x, y, w, h * 0.54);
+      ctx.restore();
+      ctx.save();
       roundRect(ctx, x + w * 0.6, y, w * 0.4, h, 10);
-      ctx.fill();
+      ctx.clip();
+      fillTableSurface(ctx, sofaMat, col, shade, x + w * 0.6, y, w * 0.4, h);
+      ctx.restore();
       noShadow(ctx);
 
       const cushions = [
@@ -480,10 +651,13 @@ export function drawFurnitureLocal(
     }
 
     case 'sofa_i': {
+      const sofaMat: TableMaterial = item.tableMaterial || 'fabric';
       if (withShadow) setShadow(ctx, 16, 6, 8, 0.28);
-      ctx.fillStyle = getFabricPattern(ctx, col, shade) || col;
+      ctx.save();
       roundRect(ctx, x, y, w, h, 10);
-      ctx.fill();
+      ctx.clip();
+      fillTableSurface(ctx, sofaMat, col, shade, x, y, w, h);
+      ctx.restore();
       noShadow(ctx);
 
       const seats = w > 190 ? 3 : 2;
@@ -536,18 +710,22 @@ export function drawFurnitureLocal(
     }
 
     case 'coffee_table': {
-      if (withShadow) setShadow(ctx, 14, 5, 8, 0.26);
-      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      const ctMat: TableMaterial = item.tableMaterial || 'wood';
+      if (withShadow) setShadow(ctx, 14, 5, 8, ctMat === 'glass' ? 0.18 : 0.26);
+      ctx.save();
       roundRect(ctx, x, y, w, h, 12);
-      ctx.fill();
+      ctx.clip();
+      fillTableSurface(ctx, ctMat, col, shade, x, y, w, h);
+      ctx.restore();
       noShadow(ctx);
-      const g = ctx.createLinearGradient(x, y, x + w, y + h);
-      g.addColorStop(0, 'rgba(255,255,255,0.28)');
-      g.addColorStop(1, 'rgba(62,38,16,0.18)');
-      ctx.fillStyle = g;
-      roundRect(ctx, x, y, w, h, 12);
-      ctx.fill();
-      strokeBevelRect(ctx, x, y, w, h, 12, style);
+      if (ctMat === 'glass') {
+        ctx.strokeStyle = 'rgba(75, 118, 134, 0.72)';
+        ctx.lineWidth = 1.4;
+        roundRect(ctx, x, y, w, h, 12);
+        ctx.stroke();
+      } else {
+        strokeBevelRect(ctx, x, y, w, h, 12, style);
+      }
 
       // Art Book + Tray + 2 Latte Cups
       const horiz = w >= h;
@@ -598,34 +776,23 @@ export function drawFurnitureLocal(
     }
 
     case 'coffee_table_stone_rect': {
-      if (withShadow) setShadow(ctx, 14, 5, 8, 0.28);
-      ctx.fillStyle = col;
-      roundRect(ctx, x, y, w, h, 8);
-      ctx.fill();
-      noShadow(ctx);
-
+      const ctMat: TableMaterial = item.tableMaterial || 'stone';
+      if (withShadow) setShadow(ctx, 14, 5, 8, ctMat === 'glass' ? 0.18 : 0.28);
       ctx.save();
       roundRect(ctx, x, y, w, h, 8);
       ctx.clip();
-      const sg = ctx.createLinearGradient(x, y, x + w, y + h);
-      sg.addColorStop(0, 'rgba(255,255,255,0.28)');
-      sg.addColorStop(1, 'rgba(40,34,28,0.14)');
-      ctx.fillStyle = sg;
-      ctx.fillRect(x, y, w, h);
-
-      ctx.strokeStyle = shade;
-      ctx.globalAlpha = 0.48;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(x - 4, y + h * 0.25);
-      ctx.bezierCurveTo(x + w * 0.3, y + h * 0.42, x + w * 0.62, y + h * 0.14, x + w + 4, y + h * 0.55);
-      ctx.moveTo(x + w * 0.15, y + h + 4);
-      ctx.bezierCurveTo(x + w * 0.45, y + h * 0.68, x + w * 0.72, y + h * 0.82, x + w + 4, y + h * 0.28);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      fillTableSurface(ctx, ctMat, col, shade, x, y, w, h);
       ctx.restore();
+      noShadow(ctx);
 
-      strokeBevelRect(ctx, x, y, w, h, 8, style);
+      if (ctMat === 'glass') {
+        ctx.strokeStyle = 'rgba(75, 118, 134, 0.72)';
+        ctx.lineWidth = 1.4;
+        roundRect(ctx, x, y, w, h, 8);
+        ctx.stroke();
+      } else {
+        strokeBevelRect(ctx, x, y, w, h, 8, style);
+      }
 
       const horiz = w >= h;
       ctx.save();
@@ -657,42 +824,29 @@ export function drawFurnitureLocal(
 
     case 'coffee_table_stone_round': {
       const r = Math.min(w, h) / 2;
-      if (withShadow) setShadow(ctx, 15, 5, 8, 0.28);
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fillStyle = col;
-      ctx.fill();
-      noShadow(ctx);
-
+      const ctMat: TableMaterial = item.tableMaterial || 'stone';
+      if (withShadow) setShadow(ctx, 15, 5, 8, ctMat === 'glass' ? 0.18 : 0.28);
       ctx.save();
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.clip();
-      const rg = ctx.createRadialGradient(-r * 0.3, -r * 0.3, 4, 0, 0, r);
-      rg.addColorStop(0, 'rgba(255,255,255,0.34)');
-      rg.addColorStop(1, 'rgba(42,34,26,0.16)');
-      ctx.fillStyle = rg;
-      ctx.fillRect(-r, -r, r * 2, r * 2);
-
-      ctx.strokeStyle = shade;
-      ctx.globalAlpha = 0.5;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(-r, -r * 0.2);
-      ctx.bezierCurveTo(-r * 0.2, r * 0.3, r * 0.3, -r * 0.4, r, r * 0.25);
-      ctx.moveTo(-r * 0.4, r);
-      ctx.bezierCurveTo(0, r * 0.2, r * 0.4, r * 0.5, r, -r * 0.3);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      fillTableSurface(ctx, ctMat, col, shade, -r, -r, r * 2, r * 2);
       ctx.restore();
+      noShadow(ctx);
 
-      ctx.strokeStyle = 'rgba(255,252,245,0.6)';
+      ctx.strokeStyle =
+        ctMat === 'glass' ? 'rgba(255,255,255,0.85)' : 'rgba(255,252,245,0.6)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(0, 0, r - 1.5, Math.PI * 0.8, Math.PI * 1.8);
       ctx.stroke();
-      ctx.strokeStyle = style === 'watercolor' ? '#3C322A' : 'rgba(85,74,62,0.45)';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle =
+        ctMat === 'glass'
+          ? 'rgba(75, 118, 134, 0.72)'
+          : style === 'watercolor'
+            ? '#3C322A'
+            : 'rgba(85,74,62,0.45)';
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.stroke();
@@ -711,10 +865,13 @@ export function drawFurnitureLocal(
     }
 
     case 'tv_console': {
+      const tvMat: TableMaterial = item.tableMaterial || 'wood';
       if (withShadow) setShadow(ctx, 12, 4, 7, 0.24);
-      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      ctx.save();
       roundRect(ctx, x, y, w, h, 4);
-      ctx.fill();
+      ctx.clip();
+      fillTableSurface(ctx, tvMat, col, shade, x, y, w, h);
+      ctx.restore();
       noShadow(ctx);
       strokeBevelRect(ctx, x, y, w, h, 4, style);
 
@@ -739,10 +896,13 @@ export function drawFurnitureLocal(
     }
 
     case 'cabinet': {
+      const cMat: TableMaterial = item.tableMaterial || 'wood';
       if (withShadow) setShadow(ctx, 11, 4, 6, 0.24);
-      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      ctx.save();
       roundRect(ctx, x, y, w, h, 4);
-      ctx.fill();
+      ctx.clip();
+      fillTableSurface(ctx, cMat, col, shade, x, y, w, h);
+      ctx.restore();
       noShadow(ctx);
       strokeBevelRect(ctx, x, y, w, h, 4, style);
 
@@ -769,10 +929,13 @@ export function drawFurnitureLocal(
     }
 
     case 'wardrobe': {
+      const wMat: TableMaterial = item.tableMaterial || 'wood';
       if (withShadow) setShadow(ctx, 12, 5, 7, 0.24);
-      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      ctx.save();
       roundRect(ctx, x, y, w, h, 4);
-      ctx.fill();
+      ctx.clip();
+      fillTableSurface(ctx, wMat, col, shade, x, y, w, h);
+      ctx.restore();
       noShadow(ctx);
 
       // Clothes hanging rod & colorful garments
@@ -812,13 +975,8 @@ export function drawFurnitureLocal(
       ctx.closePath();
       ctx.save();
       ctx.clip();
-      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
-      ctx.fillRect(x, y, w, h);
-      const lg = ctx.createLinearGradient(x, y, x + w, y + h);
-      lg.addColorStop(0, 'rgba(255,255,255,0.24)');
-      lg.addColorStop(1, 'rgba(58,40,22,0.18)');
-      ctx.fillStyle = lg;
-      ctx.fillRect(x, y, w, h);
+      const lMat: TableMaterial = item.tableMaterial || 'wood';
+      fillTableSurface(ctx, lMat, col, shade, x, y, w, h);
       ctx.restore();
       noShadow(ctx);
 
@@ -1099,10 +1257,13 @@ export function drawFurnitureLocal(
     }
 
     case 'chair': {
+      const chMat: TableMaterial = item.tableMaterial || 'fabric';
       if (withShadow) setShadow(ctx, 7, 2, 4, 0.24);
-      ctx.fillStyle = getFabricPattern(ctx, col, shade) || col;
+      ctx.save();
       roundRect(ctx, x + 4, y + 8, w - 8, h - 12, 8);
-      ctx.fill();
+      ctx.clip();
+      fillTableSurface(ctx, chMat, col, shade, x + 4, y + 8, w - 8, h - 12);
+      ctx.restore();
       noShadow(ctx);
       strokeBevelRect(ctx, x + 4, y + 8, w - 8, h - 12, 8, style);
 
@@ -1117,12 +1278,22 @@ export function drawFurnitureLocal(
     }
 
     case 'desk': {
-      if (withShadow) setShadow(ctx, 12, 4, 6, 0.25);
-      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      const dMat: TableMaterial = item.tableMaterial || 'wood';
+      if (withShadow) setShadow(ctx, 12, 4, 6, dMat === 'glass' ? 0.16 : 0.25);
+      ctx.save();
       roundRect(ctx, x, y, w, h, 4);
-      ctx.fill();
+      ctx.clip();
+      fillTableSurface(ctx, dMat, col, shade, x, y, w, h);
+      ctx.restore();
       noShadow(ctx);
-      strokeBevelRect(ctx, x, y, w, h, 4, style);
+      if (dMat === 'glass') {
+        ctx.strokeStyle = 'rgba(75, 118, 134, 0.72)';
+        ctx.lineWidth = 1.4;
+        roundRect(ctx, x, y, w, h, 4);
+        ctx.stroke();
+      } else {
+        strokeBevelRect(ctx, x, y, w, h, 4, style);
+      }
 
       // Laptop + Screen + Mousepad
       ctx.fillStyle = '#3C4248';
@@ -1137,13 +1308,13 @@ export function drawFurnitureLocal(
     }
 
     case 'fridge': {
+      const fMat: TableMaterial = item.tableMaterial || 'lacquer';
       if (withShadow) setShadow(ctx, 12, 4, 6, 0.24);
-      const fg = ctx.createLinearGradient(x, y, x + w, y + h);
-      fg.addColorStop(0, col);
-      fg.addColorStop(1, shade);
-      ctx.fillStyle = fg;
+      ctx.save();
       roundRect(ctx, x, y, w, h, 6);
-      ctx.fill();
+      ctx.clip();
+      fillTableSurface(ctx, fMat, col, shade, x, y, w, h);
+      ctx.restore();
       noShadow(ctx);
       strokeBevelRect(ctx, x, y, w, h, 6, style);
       ctx.strokeStyle = 'rgba(70,80,90,0.45)';
@@ -1158,10 +1329,13 @@ export function drawFurnitureLocal(
     }
 
     case 'washer': {
+      const waMat: TableMaterial = item.tableMaterial || 'lacquer';
       if (withShadow) setShadow(ctx, 10, 4, 6, 0.24);
-      ctx.fillStyle = col;
+      ctx.save();
       roundRect(ctx, x, y, w, h, 6);
-      ctx.fill();
+      ctx.clip();
+      fillTableSurface(ctx, waMat, col, shade, x, y, w, h);
+      ctx.restore();
       noShadow(ctx);
       strokeBevelRect(ctx, x, y, w, h, 6, style);
       // Control panel strip

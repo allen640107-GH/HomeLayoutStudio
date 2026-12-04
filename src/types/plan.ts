@@ -167,7 +167,16 @@ export interface RoomLabel {
   small?: boolean;
 }
 
-export type TableMaterial = 'wood' | 'stone' | 'glass' | 'terrazzo';
+export type TableMaterial =
+  | 'wood'
+  | 'stone'
+  | 'glass'
+  | 'terrazzo'
+  | 'lacquer'
+  | 'fabric'
+  | 'leather'
+  | 'velvet'
+  | 'metal';
 
 export interface FurnitureItem {
   id: string;
@@ -186,7 +195,7 @@ export interface FurnitureItem {
   zLayer: ZLayer;
   /** 餐桌專用：手動椅數（未設定則依尺寸自動計算，且自動受限於不重疊上限） */
   chairCount?: number;
-  /** 餐桌專用：桌面材質（木紋 / 石材 / 玻璃 / 磨石子） */
+  /** 通用合理材質（依各類家具物理特性動態開放對應材質） */
   tableMaterial?: TableMaterial;
 }
 

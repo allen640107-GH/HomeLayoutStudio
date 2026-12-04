@@ -56,7 +56,10 @@ import {
   render2DScene,
   renderIsoScene,
 } from './engine/drawArch';
-import { getDiningChairLimits } from './engine/drawFurniture';
+import {
+  getAllowedMaterials,
+  getDiningChairLimits,
+} from './engine/drawFurniture';
 import {
   exportHighResPng,
   exportLayeredSvg,
@@ -82,7 +85,6 @@ import type {
   RenderStyle,
   SnapGuide,
   SurfaceMaterial,
-  TableMaterial,
   TextAnnotation,
   TextFontFamily,
   TileMaterial,
@@ -1841,16 +1843,30 @@ export default function App() {
     );
   }, [selectedFurniture, isDiningTable]);
 
+  const allowedMaterials = useMemo(
+    () => (selectedFurniture ? getAllowedMaterials(selectedFurniture.type) : []),
+    [selectedFurniture]
+  );
+
+  const activeMatOption = useMemo(() => {
+    if (!selectedFurniture || allowedMaterials.length === 0) return null;
+    return (
+      allowedMaterials.find((m) => m.id === selectedFurniture.tableMaterial) ||
+      allowedMaterials[0]
+    );
+  }, [selectedFurniture, allowedMaterials]);
+
+  const effectivePaletteKind =
+    activeMatOption?.paletteKind || selectedCatalog?.paletteKind || 'wood';
+
   const activeSwatches =
-    isDiningTable && selectedFurniture?.tableMaterial === 'stone'
-      ? STONE_SWATCHES
-      : selectedCatalog?.paletteKind === 'fabric'
-        ? FABRIC_SWATCHES
-        : selectedCatalog?.paletteKind === 'stone'
-          ? STONE_SWATCHES
-          : selectedCatalog?.paletteKind === 'appliance'
-            ? APPLIANCE_SWATCHES
-            : WOOD_SWATCHES;
+    effectivePaletteKind === 'fabric'
+      ? FABRIC_SWATCHES
+      : effectivePaletteKind === 'stone'
+        ? STONE_SWATCHES
+        : effectivePaletteKind === 'appliance'
+          ? APPLIANCE_SWATCHES
+          : WOOD_SWATCHES;
 
   // Shared Tool Panel JSX
   const renderToolPanelContent = () => (
@@ -2684,49 +2700,44 @@ export default function App() {
                 ))}
               </div>
 
-              {/* Dining Table Exclusive Row: Table Material (Wood/Stone/Glass/Terrazzo) + Non-Overlapping Chair Count */}
-              {isDiningTable && diningLimits && (
+              {/* Smart Context-Aware Material Switcher (Only Physically Valid Materials per Furniture!) + Dining Chairs */}
+              {(allowedMaterials.length > 0 || (isDiningTable && diningLimits)) && (
                 <div className="flex flex-wrap items-center gap-2 pt-0.5 pb-0.5 border-y border-[#EFEAE0] text-xs">
-                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#EFEAE0] border border-[#DFD6C7]">
-                    {(
-                      [
-                        { id: 'wood', label: '木紋', defC: '#C89E70', defS: '#9B7247' },
-                        { id: 'stone', label: '石材', defC: '#F3F1ED', defS: '#CFCBC3' },
-                        { id: 'glass', label: '玻璃', defC: '#CDE4EC', defS: '#769EAD' },
-                        { id: 'terrazzo', label: '磨石子', defC: '#EDE8DF', defS: '#C5B8A3' },
-                      ] as {
-                        id: TableMaterial;
-                        label: string;
-                        defC: string;
-                        defS: string;
-                      }[]
-                    ).map((m) => {
-                      const active =
-                        (selectedFurniture.tableMaterial || 'wood') === m.id;
-                      return (
-                        <button
-                          key={m.id}
-                          onClick={() => {
-                            pushHistory();
-                            updateSelectedFurniture({
-                              tableMaterial: m.id,
-                              color: m.defC,
-                              shadeColor: m.defS,
-                            });
-                          }}
-                          className={`px-2 py-0.5 rounded-md text-[11px] cursor-pointer transition ${
-                            active
-                              ? 'bg-[#2A241F] text-white font-bold'
-                              : 'text-[#5B5045] hover:bg-white/70'
-                          }`}
-                        >
-                          {m.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {allowedMaterials.length > 0 && (
+                    <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#EFEAE0] border border-[#DFD6C7]">
+                      {allowedMaterials.map((m) => {
+                        const active =
+                          (selectedFurniture.tableMaterial ||
+                            allowedMaterials[0].id) === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            onClick={() => {
+                              pushHistory();
+                              updateSelectedFurniture({
+                                tableMaterial: m.id,
+                                ...(m.defaultColor
+                                  ? { color: m.defaultColor }
+                                  : {}),
+                                ...(m.defaultShade
+                                  ? { shadeColor: m.defaultShade }
+                                  : {}),
+                              });
+                            }}
+                            className={`px-2 py-0.5 rounded-md text-[11px] cursor-pointer transition ${
+                              active
+                                ? 'bg-[#2A241F] text-white font-bold'
+                                : 'text-[#5B5045] hover:bg-white/70'
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
 
-                  {(() => {
+                  {isDiningTable && diningLimits && (() => {
                     const currentChairs = Math.min(
                       diningLimits.maxCount,
                       selectedFurniture.chairCount ?? diningLimits.autoCount
