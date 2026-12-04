@@ -5,7 +5,12 @@ import type {
   RenderStyle,
   TableMaterial,
 } from '../types/plan';
-import { getFabricPattern, getFurnitureWoodPattern } from './textures';
+import {
+  getFabricPattern,
+  getFurnitureWoodPattern,
+  getLeatherPattern,
+  getVelvetPattern,
+} from './textures';
 
 export interface MaterialOption {
   id: TableMaterial;
@@ -89,11 +94,10 @@ export function getAllowedMaterials(type: FurnitureType): MaterialOption[] {
       ];
     case 'fridge':
     case 'washer':
-      // 家電：霧面烤漆、拉絲金屬、鏡面玻璃（無木紋/石材/布料）
+      // 家電僅限金屬與烤漆外殼，絕不出現玻璃材質
       return [
         { id: 'lacquer', label: '霧面烤漆', defaultColor: '#ECEFF2', defaultShade: '#C4CCD4', paletteKind: 'appliance' },
         { id: 'metal', label: '拉絲金屬', defaultColor: '#C9D0D7', defaultShade: '#8D97A2', paletteKind: 'appliance' },
-        { id: 'glass', label: '鏡面玻璃', defaultColor: '#D8E5EA', defaultShade: '#8EA5B0', paletteKind: 'appliance' },
       ];
     case 'rug_rect':
     case 'rug_round':
@@ -257,33 +261,41 @@ function fillTableSurface(
   }
 
   if (mat === 'leather') {
-    // Smooth warm leather highlight gradient
+    // Pebbled genuine leather pattern + rich specular sheen + saddle-stitch border!
+    ctx.fillStyle = getLeatherPattern(ctx, col, shade) || col;
+    ctx.fillRect(x, y, w, h);
     const lg = ctx.createRadialGradient(
-      x + w * 0.32,
-      y + h * 0.3,
+      x + w * 0.3,
+      y + h * 0.28,
       4,
       x + w * 0.5,
       y + h * 0.5,
-      Math.max(w, h) * 0.8
+      Math.max(w, h) * 0.85
     );
-    lg.addColorStop(0, 'rgba(255,248,238,0.28)');
-    lg.addColorStop(0.3, col);
-    lg.addColorStop(1, shade);
-    ctx.fillStyle = col;
-    ctx.fillRect(x, y, w, h);
+    lg.addColorStop(0, 'rgba(255, 250, 242, 0.30)');
+    lg.addColorStop(0.45, 'rgba(255, 255, 255, 0.0)');
+    lg.addColorStop(1, 'rgba(38, 22, 10, 0.26)');
     ctx.fillStyle = lg;
     ctx.fillRect(x, y, w, h);
+
+    // Classic leather double saddle-stitch seam inside edge
+    ctx.strokeStyle = 'rgba(255, 245, 230, 0.42)';
+    ctx.lineWidth = 0.9;
+    ctx.setLineDash([3, 2.5]);
+    ctx.strokeRect(x + 4, y + 4, Math.max(0, w - 8), Math.max(0, h - 8));
+    ctx.setLineDash([]);
     return;
   }
 
   if (mat === 'velvet') {
-    // Plush velvet sheen
-    ctx.fillStyle = col;
+    // Brushed plush velvet pattern + soft two-tone directional sheen!
+    ctx.fillStyle = getVelvetPattern(ctx, col, shade) || col;
     ctx.fillRect(x, y, w, h);
     const vg = ctx.createLinearGradient(x, y, x + w, y + h);
-    vg.addColorStop(0, 'rgba(255,255,255,0.22)');
-    vg.addColorStop(0.5, 'rgba(255,255,255,0.0)');
-    vg.addColorStop(1, 'rgba(20,16,12,0.26)');
+    vg.addColorStop(0, 'rgba(255, 255, 255, 0.26)');
+    vg.addColorStop(0.42, 'rgba(255, 255, 255, 0.02)');
+    vg.addColorStop(0.72, 'rgba(255, 255, 255, 0.14)');
+    vg.addColorStop(1, 'rgba(18, 14, 10, 0.30)');
     ctx.fillStyle = vg;
     ctx.fillRect(x, y, w, h);
     return;

@@ -9,6 +9,8 @@ import type {
 const woodCache = new Map<string, HTMLCanvasElement>();
 const tileCache = new Map<string, HTMLCanvasElement>();
 const fabricCache = new Map<string, HTMLCanvasElement>();
+const leatherCache = new Map<string, HTMLCanvasElement>();
+const velvetCache = new Map<string, HTMLCanvasElement>();
 const furnWoodCache = new Map<string, HTMLCanvasElement>();
 
 const TILE_SET = new Set<string>(['marble', 'slate', 'travertine', 'hex', 'white']);
@@ -296,29 +298,145 @@ export function getFabricPattern(
   let c = fabricCache.get(key);
   if (!c) {
     c = document.createElement('canvas');
-    c.width = 14;
-    c.height = 14;
+    c.width = 16;
+    c.height = 16;
     const g = c.getContext('2d')!;
     g.fillStyle = baseHex;
-    g.fillRect(0, 0, 14, 14);
-    g.strokeStyle = 'rgba(255,255,255,0.24)';
-    g.lineWidth = 0.7;
-    g.beginPath();
-    g.moveTo(0, 7);
-    g.lineTo(7, 0);
-    g.lineTo(14, 7);
-    g.lineTo(7, 14);
-    g.closePath();
-    g.stroke();
+    g.fillRect(0, 0, 16, 16);
+
+    // Crisp woven linen warp & weft crosshatch texture
+    g.strokeStyle = 'rgba(255,255,255,0.28)';
+    g.lineWidth = 0.85;
+    for (let i = 2; i < 16; i += 4) {
+      g.beginPath();
+      g.moveTo(0, i);
+      g.lineTo(16, i);
+      g.moveTo(i, 0);
+      g.lineTo(i, 16);
+      g.stroke();
+    }
+    g.strokeStyle = shadeHex;
+    g.globalAlpha = 0.28;
+    g.lineWidth = 0.75;
+    for (let i = 0; i < 16; i += 4) {
+      g.beginPath();
+      g.moveTo(0, i);
+      g.lineTo(16, i);
+      g.moveTo(i, 0);
+      g.lineTo(i, 16);
+      g.stroke();
+    }
+    // Subtle slub threads for tactile linen feel
+    g.fillStyle = shadeHex;
+    g.globalAlpha = 0.22;
+    g.fillRect(2, 2, 3, 1);
+    g.fillRect(10, 10, 3, 1);
+    g.globalAlpha = 1;
+    fabricCache.set(key, c);
+  }
+  return ctx.createPattern(c, 'repeat');
+}
+
+/**
+ * 真皮皮革紋理：細緻荔枝紋／天然皮紋網格＋柔光反光點（與亞麻布完全不同！）
+ */
+export function getLeatherPattern(
+  ctx: CanvasRenderingContext2D,
+  baseHex: string,
+  shadeHex: string
+): CanvasPattern | null {
+  const key = `${baseHex}_${shadeHex}`;
+  let c = leatherCache.get(key);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = 28;
+    c.height = 28;
+    const g = c.getContext('2d')!;
+    g.fillStyle = baseHex;
+    g.fillRect(0, 0, 28, 28);
+
+    // Organic pebbled leather grain cells
+    const pts = [
+      [4, 5, 3.2], [12, 4, 2.8], [21, 6, 3.4],
+      [7, 13, 3.0], [16, 12, 3.5], [25, 14, 2.8],
+      [3, 22, 3.3], [12, 21, 3.1], [20, 23, 3.2],
+    ];
+    pts.forEach(([px, py, r]) => {
+      g.fillStyle = 'rgba(255, 250, 242, 0.16)';
+      g.beginPath();
+      g.arc(px - 0.6, py - 0.6, r * 0.68, 0, Math.PI * 2);
+      g.fill();
+
+      g.strokeStyle = shadeHex;
+      g.globalAlpha = 0.34;
+      g.lineWidth = 0.7;
+      g.beginPath();
+      g.arc(px, py, r, 0, Math.PI * 2);
+      g.stroke();
+    });
+    // Fine natural leather crease lines
     g.strokeStyle = shadeHex;
     g.globalAlpha = 0.22;
+    g.lineWidth = 0.6;
     g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(14, 14);
-    g.moveTo(14, 0);
-    g.lineTo(0, 14);
+    g.moveTo(0, 9);
+    g.quadraticCurveTo(14, 12, 28, 8);
+    g.moveTo(9, 0);
+    g.quadraticCurveTo(11, 14, 8, 28);
     g.stroke();
-    fabricCache.set(key, c);
+    g.globalAlpha = 1;
+    leatherCache.set(key, c);
+  }
+  return ctx.createPattern(c, 'repeat');
+}
+
+/**
+ * 柔光絲絨紋理：細緻絨毛刷光條紋＋天鵝絨雙色光澤（與亞麻布、真皮一眼區分！）
+ */
+export function getVelvetPattern(
+  ctx: CanvasRenderingContext2D,
+  baseHex: string,
+  shadeHex: string
+): CanvasPattern | null {
+  const key = `${baseHex}_${shadeHex}`;
+  let c = velvetCache.get(key);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = 36;
+    c.height = 36;
+    const g = c.getContext('2d')!;
+    g.fillStyle = baseHex;
+    g.fillRect(0, 0, 36, 36);
+
+    // Soft brushed velvet nap waves (iridescent plush sheen)
+    const sheen = g.createLinearGradient(0, 0, 36, 36);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.26)');
+    sheen.addColorStop(0.32, 'rgba(255, 255, 255, 0.02)');
+    sheen.addColorStop(0.58, 'rgba(255, 255, 255, 0.22)');
+    sheen.addColorStop(0.85, 'rgba(20, 14, 10, 0.14)');
+    sheen.addColorStop(1, 'rgba(255, 255, 255, 0.18)');
+    g.fillStyle = sheen;
+    g.fillRect(0, 0, 36, 36);
+
+    // Fine directional plush micro-fibers
+    g.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    g.lineWidth = 0.6;
+    for (let y = 1; y < 36; y += 2.5) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.quadraticCurveTo(18, y + (y % 5 === 0 ? 1.6 : -1.2), 36, y);
+      g.stroke();
+    }
+    g.strokeStyle = shadeHex;
+    g.globalAlpha = 0.18;
+    for (let y = 2.2; y < 36; y += 3.5) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.quadraticCurveTo(18, y - 1.4, 36, y + 0.5);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    velvetCache.set(key, c);
   }
   return ctx.createPattern(c, 'repeat');
 }
