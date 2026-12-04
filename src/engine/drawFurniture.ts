@@ -1,5 +1,139 @@
-import type { CurvedCabinetItem, FurnitureItem, RenderStyle } from '../types/plan';
+import type {
+  CurvedCabinetItem,
+  FurnitureItem,
+  RenderStyle,
+  TableMaterial,
+} from '../types/plan';
 import { getFabricPattern, getFurnitureWoodPattern } from './textures';
+
+/**
+ * 計算圓餐桌／長餐桌的「不重疊最大座椅數」與「依尺寸自動建議座椅數」
+ */
+export function getDiningChairLimits(
+  type: 'dining_set_round' | 'dining_set_rect',
+  width: number,
+  depth: number
+): { autoCount: number; maxCount: number; maxPerLongSide: number } {
+  if (type === 'dining_set_round') {
+    const r = Math.min(width, depth) / 2;
+    const circumference = 2 * Math.PI * (r + 8);
+    // 每張椅子至少需 50cm 弧長才不重疊
+    const maxCount = Math.max(2, Math.min(12, Math.floor(circumference / 50)));
+    const autoCount = Math.max(
+      2,
+      Math.min(maxCount, Math.floor(circumference / 78))
+    );
+    return { autoCount, maxCount, maxPerLongSide: maxCount };
+  }
+  // 長餐桌：每側每 50cm 最多 1 張；若桌深 >= 76cm 左右兩端頭可再各放 1 張
+  const maxPerLongSide = Math.max(1, Math.floor(width / 50));
+  const endSeats = depth >= 76 ? 2 : 0;
+  const maxCount = Math.min(14, maxPerLongSide * 2 + endSeats);
+  const autoPerSide = Math.max(1, Math.min(maxPerLongSide, Math.floor(width / 62)));
+  const autoCount = Math.max(2, Math.min(maxCount, autoPerSide * 2));
+  return { autoCount, maxCount, maxPerLongSide };
+}
+
+function fillTableSurface(
+  ctx: CanvasRenderingContext2D,
+  mat: TableMaterial,
+  col: string,
+  shade: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number
+) {
+  if (mat === 'glass') {
+    // Translucent tempered glass + visible base structure + diagonal glare!
+    ctx.fillStyle = 'rgba(205, 228, 236, 0.42)';
+    ctx.fillRect(x, y, w, h);
+    // Subtle dark architectural base cross seen through glass
+    ctx.strokeStyle = 'rgba(72, 62, 52, 0.32)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.25, y + h * 0.25);
+    ctx.lineTo(x + w * 0.75, y + h * 0.75);
+    ctx.moveTo(x + w * 0.75, y + h * 0.25);
+    ctx.lineTo(x + w * 0.25, y + h * 0.75);
+    ctx.stroke();
+    // Diagonal white glass reflection streaks
+    const gg = ctx.createLinearGradient(x, y, x + w, y + h);
+    gg.addColorStop(0, 'rgba(255,255,255,0.45)');
+    gg.addColorStop(0.28, 'rgba(255,255,255,0.06)');
+    gg.addColorStop(0.5, 'rgba(255,255,255,0.30)');
+    gg.addColorStop(0.7, 'rgba(255,255,255,0.04)');
+    gg.addColorStop(1, 'rgba(140,185,200,0.22)');
+    ctx.fillStyle = gg;
+    ctx.fillRect(x, y, w, h);
+    return;
+  }
+
+  if (mat === 'stone') {
+    ctx.fillStyle = col;
+    ctx.fillRect(x, y, w, h);
+    const sg = ctx.createLinearGradient(x, y, x + w, y + h);
+    sg.addColorStop(0, 'rgba(255,255,255,0.28)');
+    sg.addColorStop(1, 'rgba(42,34,26,0.16)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = shade;
+    ctx.globalAlpha = 0.48;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x - 4, y + h * 0.24);
+    ctx.bezierCurveTo(
+      x + w * 0.3,
+      y + h * 0.42,
+      x + w * 0.65,
+      y + h * 0.14,
+      x + w + 4,
+      y + h * 0.56
+    );
+    ctx.moveTo(x + w * 0.12, y + h + 4);
+    ctx.bezierCurveTo(
+      x + w * 0.45,
+      y + h * 0.68,
+      x + w * 0.72,
+      y + h * 0.84,
+      x + w + 4,
+      y + h * 0.28
+    );
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    return;
+  }
+
+  if (mat === 'terrazzo') {
+    ctx.fillStyle = col;
+    ctx.fillRect(x, y, w, h);
+    const chips = ['#C8B49A', '#7D8E86', '#D49E7C', '#9E9489', '#B3A697'];
+    for (let i = 0; i < 36; i++) {
+      const px = x + ((i * 43 + 17) % Math.max(20, Math.round(w - 8))) + 4;
+      const py = y + ((i * 61 + 11) % Math.max(20, Math.round(h - 8))) + 4;
+      const r = (i % 3) + 1.5;
+      ctx.fillStyle = chips[i % chips.length];
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      ctx.moveTo(px, py - r);
+      ctx.lineTo(px + r * 1.2, py + r * 0.4);
+      ctx.lineTo(px - r * 0.8, py + r);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    return;
+  }
+
+  // Default: wood
+  ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+  ctx.fillRect(x, y, w, h);
+  const wg = ctx.createLinearGradient(x, y, x + w, y + h);
+  wg.addColorStop(0, 'rgba(255,255,255,0.26)');
+  wg.addColorStop(1, 'rgba(58,36,14,0.20)');
+  ctx.fillStyle = wg;
+  ctx.fillRect(x, y, w, h);
+}
 
 export function roundRect(
   ctx: CanvasRenderingContext2D,
@@ -88,7 +222,15 @@ export function drawFurnitureLocal(
   ctx: CanvasRenderingContext2D,
   item: Pick<
     FurnitureItem,
-    'type' | 'width' | 'depth' | 'color' | 'shadeColor' | 'flipX' | 'flipY'
+    | 'type'
+    | 'width'
+    | 'depth'
+    | 'color'
+    | 'shadeColor'
+    | 'flipX'
+    | 'flipY'
+    | 'chairCount'
+    | 'tableMaterial'
   >,
   style: RenderStyle,
   withShadow = true
@@ -762,63 +904,75 @@ export function drawFurnitureLocal(
 
     case 'dining_set_round': {
       const r = Math.min(w, h) / 2;
-      const angles = [-2.35, -0.78, 0.78, 2.35];
+      const limits = getDiningChairLimits('dining_set_round', w, h);
+      const count = Math.max(
+        0,
+        Math.min(limits.maxCount, item.chairCount ?? limits.autoCount)
+      );
+      const mat: TableMaterial = item.tableMaterial || 'wood';
+      const angles = Array.from(
+        { length: count },
+        (_, i) => -Math.PI / 2 + (i / Math.max(1, count)) * Math.PI * 2
+      );
+
+      // 1. Chairs underneath table
       angles.forEach((ang) => {
         ctx.save();
         ctx.rotate(ang);
         ctx.translate(0, -r - 2);
         if (withShadow) setShadow(ctx, 7, 2, 4, 0.24);
         ctx.fillStyle = getFabricPattern(ctx, '#EAE0D1', '#C4B39D') || '#EAE0D1';
-        roundRect(ctx, -18, -13, 36, 28, 8);
+        roundRect(ctx, -17, -12, 34, 26, 7);
         ctx.fill();
         noShadow(ctx);
-        strokeBevelRect(ctx, -18, -13, 36, 28, 8, style);
+        strokeBevelRect(ctx, -17, -12, 34, 26, 7, style);
         ctx.strokeStyle = style === 'watercolor' ? '#5A432F' : '#9B7249';
-        ctx.lineWidth = 5.5;
+        ctx.lineWidth = 5;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(0, 3, 20, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.arc(0, 3, 19, Math.PI * 1.15, Math.PI * 1.85);
         ctx.stroke();
         ctx.restore();
       });
 
-      if (withShadow) setShadow(ctx, 16, 6, 9, 0.3);
+      // 2. Round Tabletop with selectable material (Wood / Stone / Glass / Terrazzo)
+      if (withShadow) setShadow(ctx, 16, 6, 9, mat === 'glass' ? 0.18 : 0.3);
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.save();
       ctx.clip();
-      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
-      ctx.fillRect(-r, -r, r * 2, r * 2);
-      const tg = ctx.createRadialGradient(-r * 0.3, -r * 0.3, 4, 0, 0, r);
-      tg.addColorStop(0, 'rgba(255,255,255,0.32)');
-      tg.addColorStop(1, 'rgba(58,36,14,0.22)');
-      ctx.fillStyle = tg;
-      ctx.fillRect(-r, -r, r * 2, r * 2);
+      fillTableSurface(ctx, mat, col, shade, -r, -r, r * 2, r * 2);
       ctx.restore();
       noShadow(ctx);
 
-      ctx.strokeStyle = 'rgba(255,250,240,0.48)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle =
+        mat === 'glass' ? 'rgba(255,255,255,0.85)' : 'rgba(255,250,240,0.48)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.arc(0, 0, r - 1.5, Math.PI * 0.8, Math.PI * 1.8);
       ctx.stroke();
       ctx.strokeStyle =
-        style === 'watercolor' ? '#3C322A' : 'rgba(90,64,36,0.48)';
-      ctx.lineWidth = 1.3;
+        mat === 'glass'
+          ? 'rgba(75, 118, 134, 0.72)'
+          : style === 'watercolor'
+            ? '#3C322A'
+            : 'rgba(90,64,36,0.48)';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.stroke();
 
+      // Place settings synced with chair count
       angles.forEach((ang) => {
         ctx.save();
         ctx.rotate(ang);
-        ctx.translate(0, -r * 0.62);
+        ctx.translate(0, -r * 0.64);
         ctx.fillStyle = 'rgba(236, 228, 214, 0.78)';
-        roundRect(ctx, -13, -9, 26, 18, 4);
+        roundRect(ctx, -12, -8, 24, 16, 4);
         ctx.fill();
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
-        ctx.arc(0, 0, 7, 0, Math.PI * 2);
+        ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = '#D5CEC3';
         ctx.lineWidth = 0.8;
@@ -829,74 +983,117 @@ export function drawFurnitureLocal(
       setShadow(ctx, 5, 1, 2, 0.22);
       ctx.fillStyle = '#FAF8F4';
       ctx.beginPath();
-      ctx.arc(0, 0, r * 0.2, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 0.19, 0, Math.PI * 2);
       ctx.fill();
       noShadow(ctx);
       ctx.fillStyle = '#6B9065';
       ctx.beginPath();
-      ctx.arc(-2.5, -1.5, 4.2, 0, Math.PI * 2);
+      ctx.arc(-2.5, -1.5, 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#E0A48F';
       ctx.beginPath();
-      ctx.arc(3, 2, 3.2, 0, Math.PI * 2);
+      ctx.arc(3, 2, 3, 0, Math.PI * 2);
       ctx.fill();
       break;
     }
 
     case 'dining_set_rect': {
-      // 4 chairs tucked under top & bottom edges
-      const perSide = w >= 170 ? 3 : 2;
-      for (let i = 0; i < perSide; i++) {
-        const cx = x + ((i + 0.5) / perSide) * w;
-        [-1, 1].forEach((dir) => {
-          ctx.save();
-          ctx.translate(cx, dir * (h / 2 + 4));
-          if (dir === 1) ctx.rotate(Math.PI);
-          if (withShadow) setShadow(ctx, 6, 2, 3, 0.22);
-          ctx.fillStyle = getFabricPattern(ctx, '#EAE0D1', '#C4B39D') || '#EAE0D1';
-          roundRect(ctx, -18, -13, 36, 26, 7);
-          ctx.fill();
-          noShadow(ctx);
-          ctx.strokeStyle = '#9B7249';
-          ctx.lineWidth = 5;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.arc(0, 2, 19, Math.PI * 1.15, Math.PI * 1.85);
-          ctx.stroke();
-          ctx.restore();
-        });
+      const limits = getDiningChairLimits('dining_set_rect', w, h);
+      const count = Math.max(
+        0,
+        Math.min(limits.maxCount, item.chairCount ?? limits.autoCount)
+      );
+      const mat: TableMaterial = item.tableMaterial || 'wood';
+
+      // Distribute chairs cleanly across top/bottom long sides first, then left/right heads!
+      const longCapacity = limits.maxPerLongSide * 2;
+      const longSeats = Math.min(count, longCapacity);
+      const topSeats = Math.ceil(longSeats / 2);
+      const bottomSeats = Math.floor(longSeats / 2);
+      const headSeats = Math.max(0, count - longSeats); // 0, 1, or 2
+
+      const drawTuckedChair = (cx: number, cy: number, rotRad: number) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rotRad);
+        if (withShadow) setShadow(ctx, 6, 2, 3, 0.22);
+        ctx.fillStyle = getFabricPattern(ctx, '#EAE0D1', '#C4B39D') || '#EAE0D1';
+        roundRect(ctx, -17, -12, 34, 24, 7);
+        ctx.fill();
+        noShadow(ctx);
+        strokeBevelRect(ctx, -17, -12, 34, 24, 7, style);
+        ctx.strokeStyle = '#9B7249';
+        ctx.lineWidth = 4.8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 2, 18, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      for (let i = 0; i < topSeats; i++) {
+        drawTuckedChair(x + ((i + 0.5) / topSeats) * w, -h / 2 - 4, 0);
+      }
+      for (let i = 0; i < bottomSeats; i++) {
+        drawTuckedChair(x + ((i + 0.5) / bottomSeats) * w, h / 2 + 4, Math.PI);
+      }
+      if (headSeats >= 1) {
+        drawTuckedChair(-w / 2 - 4, 0, -Math.PI / 2);
+      }
+      if (headSeats >= 2) {
+        drawTuckedChair(w / 2 + 4, 0, Math.PI / 2);
       }
 
-      // Rectangular Wood Table
-      if (withShadow) setShadow(ctx, 16, 6, 9, 0.3);
-      ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
+      // Rectangular Tabletop with selectable material (Wood / Stone / Glass / Terrazzo)
+      if (withShadow) setShadow(ctx, 16, 6, 9, mat === 'glass' ? 0.18 : 0.3);
+      ctx.save();
       roundRect(ctx, x, y, w, h, 8);
-      ctx.fill();
+      ctx.clip();
+      fillTableSurface(ctx, mat, col, shade, x, y, w, h);
+      ctx.restore();
       noShadow(ctx);
-      strokeBevelRect(ctx, x, y, w, h, 8, style);
+
+      if (mat === 'glass') {
+        ctx.strokeStyle = 'rgba(75, 118, 134, 0.72)';
+        ctx.lineWidth = 1.5;
+        roundRect(ctx, x, y, w, h, 8);
+        ctx.stroke();
+      } else {
+        strokeBevelRect(ctx, x, y, w, h, 8, style);
+      }
 
       // Table runner + plates
-      ctx.fillStyle = 'rgba(244, 238, 228, 0.72)';
-      ctx.fillRect(x + 8, -10, w - 16, 20);
-      for (let i = 0; i < perSide; i++) {
-        const cx = x + ((i + 0.5) / perSide) * w;
-        [-h * 0.3, h * 0.3].forEach((py) => {
-          ctx.fillStyle = '#FFFFFF';
-          ctx.beginPath();
-          ctx.arc(cx, py, 8, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#D5CEC3';
-          ctx.lineWidth = 0.8;
-          ctx.stroke();
-        });
+      if (mat !== 'glass') {
+        ctx.fillStyle = 'rgba(244, 238, 228, 0.70)';
+        ctx.fillRect(x + 8, -9, w - 16, 18);
+      }
+      for (let i = 0; i < topSeats; i++) {
+        const cx = x + ((i + 0.5) / topSeats) * w;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(cx, -h * 0.3, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#D5CEC3';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      }
+      for (let i = 0; i < bottomSeats; i++) {
+        const cx = x + ((i + 0.5) / bottomSeats) * w;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(cx, h * 0.3, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#D5CEC3';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
       }
       ctx.fillStyle = '#FAF8F4';
       ctx.beginPath();
-      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#6B9065';
       ctx.beginPath();
-      ctx.arc(-2, -1, 4.5, 0, Math.PI * 2);
+      ctx.arc(-2, -1, 4.2, 0, Math.PI * 2);
       ctx.fill();
       break;
     }

@@ -56,6 +56,7 @@ import {
   render2DScene,
   renderIsoScene,
 } from './engine/drawArch';
+import { getDiningChairLimits } from './engine/drawFurniture';
 import {
   exportHighResPng,
   exportLayeredSvg,
@@ -81,6 +82,7 @@ import type {
   RenderStyle,
   SnapGuide,
   SurfaceMaterial,
+  TableMaterial,
   TextAnnotation,
   TextFontFamily,
   TileMaterial,
@@ -1826,14 +1828,29 @@ export default function App() {
   const selectedCatalog = selectedFurniture
     ? getCatalogItem(selectedFurniture.type)
     : null;
+  const isDiningTable =
+    selectedFurniture?.type === 'dining_set_round' ||
+    selectedFurniture?.type === 'dining_set_rect';
+
+  const diningLimits = useMemo(() => {
+    if (!selectedFurniture || !isDiningTable) return null;
+    return getDiningChairLimits(
+      selectedFurniture.type as 'dining_set_round' | 'dining_set_rect',
+      selectedFurniture.width,
+      selectedFurniture.depth
+    );
+  }, [selectedFurniture, isDiningTable]);
+
   const activeSwatches =
-    selectedCatalog?.paletteKind === 'fabric'
-      ? FABRIC_SWATCHES
-      : selectedCatalog?.paletteKind === 'stone'
-        ? STONE_SWATCHES
-        : selectedCatalog?.paletteKind === 'appliance'
-          ? APPLIANCE_SWATCHES
-          : WOOD_SWATCHES;
+    isDiningTable && selectedFurniture?.tableMaterial === 'stone'
+      ? STONE_SWATCHES
+      : selectedCatalog?.paletteKind === 'fabric'
+        ? FABRIC_SWATCHES
+        : selectedCatalog?.paletteKind === 'stone'
+          ? STONE_SWATCHES
+          : selectedCatalog?.paletteKind === 'appliance'
+            ? APPLIANCE_SWATCHES
+            : WOOD_SWATCHES;
 
   // Shared Tool Panel JSX
   const renderToolPanelContent = () => (
@@ -2657,6 +2674,7 @@ export default function App() {
                       updateSelectedFurniture({
                         width: sp.width,
                         depth: sp.depth,
+                        ...(isDiningTable ? { chairCount: undefined } : {}),
                       });
                     }}
                     className="px-2 py-0.5 rounded-full bg-[#F3EDE3] hover:bg-[#E7DAC6] text-[10px] sm:text-[11px] font-semibold text-[#5B452C] cursor-pointer"
@@ -2665,6 +2683,117 @@ export default function App() {
                   </button>
                 ))}
               </div>
+
+              {/* Dining Table Exclusive Row: Table Material (Wood/Stone/Glass/Terrazzo) + Non-Overlapping Chair Count */}
+              {isDiningTable && diningLimits && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5 pb-0.5 border-y border-[#EFEAE0] text-xs">
+                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#EFEAE0] border border-[#DFD6C7]">
+                    {(
+                      [
+                        { id: 'wood', label: '木紋', defC: '#C89E70', defS: '#9B7247' },
+                        { id: 'stone', label: '石材', defC: '#F3F1ED', defS: '#CFCBC3' },
+                        { id: 'glass', label: '玻璃', defC: '#CDE4EC', defS: '#769EAD' },
+                        { id: 'terrazzo', label: '磨石子', defC: '#EDE8DF', defS: '#C5B8A3' },
+                      ] as {
+                        id: TableMaterial;
+                        label: string;
+                        defC: string;
+                        defS: string;
+                      }[]
+                    ).map((m) => {
+                      const active =
+                        (selectedFurniture.tableMaterial || 'wood') === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          onClick={() => {
+                            pushHistory();
+                            updateSelectedFurniture({
+                              tableMaterial: m.id,
+                              color: m.defC,
+                              shadeColor: m.defS,
+                            });
+                          }}
+                          className={`px-2 py-0.5 rounded-md text-[11px] cursor-pointer transition ${
+                            active
+                              ? 'bg-[#2A241F] text-white font-bold'
+                              : 'text-[#5B5045] hover:bg-white/70'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {(() => {
+                    const currentChairs = Math.min(
+                      diningLimits.maxCount,
+                      selectedFurniture.chairCount ?? diningLimits.autoCount
+                    );
+                    const atMax = currentChairs >= diningLimits.maxCount;
+                    return (
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold text-[#5B5045]">
+                          座椅
+                        </span>
+                        <button
+                          onClick={() => {
+                            pushHistory();
+                            updateSelectedFurniture({
+                              chairCount: Math.max(0, currentChairs - 1),
+                            });
+                          }}
+                          disabled={currentChairs <= 0}
+                          className="w-6 h-6 rounded-lg bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold disabled:opacity-35 cursor-pointer"
+                        >
+                          −
+                        </button>
+                        <span className="font-mono font-bold text-[#2A241F] min-w-[34px] text-center">
+                          {currentChairs} 張
+                        </span>
+                        <button
+                          onClick={() => {
+                            if (atMax) return;
+                            pushHistory();
+                            updateSelectedFurniture({
+                              chairCount: Math.min(
+                                diningLimits.maxCount,
+                                currentChairs + 1
+                              ),
+                            });
+                          }}
+                          disabled={atMax}
+                          title={
+                            atMax
+                              ? `已達此桌尺寸不重疊上限 (${diningLimits.maxCount} 張)`
+                              : '增加 1 張座椅'
+                          }
+                          className="w-6 h-6 rounded-lg bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          ＋
+                        </button>
+                        <span className="text-[10px] text-[#8C7D6E]">
+                          {atMax
+                            ? `已達上限 ${diningLimits.maxCount}`
+                            : `上限 ${diningLimits.maxCount}`}
+                        </span>
+                        {selectedFurniture.chairCount !== undefined && (
+                          <button
+                            onClick={() =>
+                              updateSelectedFurniture({ chairCount: undefined })
+                            }
+                            className="px-1.5 py-0.5 rounded-md bg-[#EFEAE0] hover:bg-[#E4DCCF] text-[10px] font-semibold text-[#5B452C] cursor-pointer"
+                            title="恢復依桌子大小自動計算"
+                          >
+                            自動
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <label className="flex items-center gap-1 text-[#5B5045]">

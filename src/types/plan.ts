@@ -167,6 +167,8 @@ export interface RoomLabel {
   small?: boolean;
 }
 
+export type TableMaterial = 'wood' | 'stone' | 'glass' | 'terrazzo';
+
 export interface FurnitureItem {
   id: string;
   type: FurnitureType;
@@ -182,6 +184,10 @@ export interface FurnitureItem {
   flipX?: boolean;
   flipY?: boolean;
   zLayer: ZLayer;
+  /** 餐桌專用：手動椅數（未設定則依尺寸自動計算，且自動受限於不重疊上限） */
+  chairCount?: number;
+  /** 餐桌專用：桌面材質（木紋 / 石材 / 玻璃 / 磨石子） */
+  tableMaterial?: TableMaterial;
 }
 
 export interface CurvedCabinetItem {
