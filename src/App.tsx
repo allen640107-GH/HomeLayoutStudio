@@ -309,6 +309,35 @@ export default function App() {
     moved: boolean;
   } | null>(null);
 
+  // Multi-touch Pinch-to-Zoom & Two-Finger Pan gesture state (60fps rAF-throttled)
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{
+    startDist: number;
+    startMidX: number;
+    startMidY: number;
+    startZoom: number;
+    startPanX: number;
+    startPanY: number;
+    centerX: number;
+    centerY: number;
+  } | null>(null);
+  const rafGestureRef = useRef<number | null>(null);
+  const pendingGestureRef = useRef<{ zoom?: number; pan?: Point } | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+
+  const scheduleGestureUpdate = useCallback((next: { zoom?: number; pan?: Point }) => {
+    pendingGestureRef.current = { ...pendingGestureRef.current, ...next };
+    if (rafGestureRef.current !== null) return;
+    rafGestureRef.current = window.requestAnimationFrame(() => {
+      rafGestureRef.current = null;
+      const g = pendingGestureRef.current;
+      pendingGestureRef.current = null;
+      if (!g) return;
+      if (g.zoom !== undefined) setZoom(g.zoom);
+      if (g.pan !== undefined) setPan(g.pan);
+    });
+  }, []);
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3000);
@@ -849,12 +878,17 @@ export default function App() {
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.max(1, Math.round(rect.width * dpr));
-    canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    const targetW = Math.max(1, Math.round(rect.width * dpr));
+    const targetH = Math.max(1, Math.round(rect.height * dpr));
+    // Only reallocate GPU canvas buffer when pixel dimensions actually change (huge mobile/tablet FPS boost!)
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.scale(dpr, dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     if (viewMode === 'iso') {
       renderIsoScene({
@@ -1638,10 +1672,43 @@ export default function App() {
     };
   };
 
-  // --- CANVAS POINTER HANDLERS ---
+  // --- CANVAS POINTER HANDLERS (Smooth Multi-Touch Pinch-Zoom, Two-Finger Pan & Single-Finger Edit) ---
   const handlePointerDown = async (e: React.PointerEvent<HTMLCanvasElement>) => {
     setFileMenuOpen(false);
     setUnitMenuOpen(false);
+
+    // Track active touch/pen pointers for fluid two-finger pinch-zoom & pan
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+
+    if (activePointersRef.current.size === 2) {
+      // Entering two-finger gesture: cancel any in-progress single-finger drag or draft so furniture doesn't jump!
+      dragRef.current = null;
+      setDraftWall(null);
+      setSnapGuides([]);
+      const pts = Array.from(activePointersRef.current.values());
+      const rect = e.currentTarget.getBoundingClientRect();
+      pinchRef.current = {
+        startDist: Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
+        startMidX: (pts[0].x + pts[1].x) / 2,
+        startMidY: (pts[0].y + pts[1].y) / 2,
+        startZoom: zoom,
+        startPanX: pan.x,
+        startPanY: pan.y,
+        centerX: rect.left + rect.width / 2,
+        centerY: rect.top + rect.height / 2,
+      };
+      return;
+    }
+
+    if (activePointersRef.current.size > 2) {
+      return;
+    }
+
     if (viewMode === 'iso') {
       dragRef.current = {
         kind: 'pan',
@@ -1653,7 +1720,6 @@ export default function App() {
         origItemY: 0,
         moved: false,
       };
-      e.currentTarget.setPointerCapture(e.pointerId);
       return;
     }
 
@@ -2029,6 +2095,24 @@ export default function App() {
       return;
     }
 
+    // Touch double-tap on empty canvas smoothly resets view
+    if (e.pointerType === 'touch') {
+      const now = Date.now();
+      const prevTap = lastTapRef.current;
+      if (
+        prevTap &&
+        now - prevTap.time < 280 &&
+        Math.hypot(e.clientX - prevTap.x, e.clientY - prevTap.y) < 28
+      ) {
+        lastTapRef.current = null;
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+        setSelectedId(null);
+        return;
+      }
+      lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+    }
+
     // Pan canvas
     setSelectedId(null);
     dragRef.current = {
@@ -2041,28 +2125,47 @@ export default function App() {
       origItemY: 0,
       moved: false,
     };
-    e.currentTarget.setPointerCapture(e.pointerId);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (viewMode !== 'iso') {
-      const wp = screenToWorld(e.clientX, e.clientY);
-      setHoverWorldPt(wp);
+    // 1. Two-finger Pinch-to-Zoom + Two-Finger Pan (simultaneous, focal-point locked, rAF-throttled!)
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (activePointersRef.current.size === 2 && pinchRef.current) {
+      const pts = Array.from(activePointersRef.current.values());
+      const p = pinchRef.current;
+      const curDist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      const curMidX = (pts[0].x + pts[1].x) / 2;
+      const curMidY = (pts[0].y + pts[1].y) / 2;
+      const nextZoom = Math.max(0.4, Math.min(4.0, p.startZoom * (curDist / p.startDist)));
+      const ratio = nextZoom / p.startZoom;
+      const startRelX = p.startMidX - p.centerX;
+      const startRelY = p.startMidY - p.centerY;
+      const curRelX = curMidX - p.centerX;
+      const curRelY = curMidY - p.centerY;
+      const nextPanX = curRelX - (startRelX - p.startPanX) * ratio;
+      const nextPanY = curRelY - (startRelY - p.startPanY) * ratio;
+      scheduleGestureUpdate({ zoom: nextZoom, pan: { x: nextPanX, y: nextPanY } });
+      return;
+    }
 
-      // Update live CAD OSNAP indicator when in Measure, Calibrate, Wall, or Wall-Cabinet drafting modes!
-      if (
-        toolMode === 'measure' ||
-        toolMode === 'calibrate' ||
-        toolMode === 'draw_wall' ||
-        toolMode === 'place_window' ||
-        toolMode === 'place_door' ||
-        toolMode === 'wall_cabinet_i' ||
-        toolMode === 'wall_cabinet_l' ||
-        toolMode === 'curved_cabinet'
-      ) {
+    // Only compute hover / OSNAP when actively in a drafting/measuring mode (avoids redundant 60Hz React re-renders during pan/select!)
+    const isDraftingTool =
+      toolMode === 'measure' ||
+      toolMode === 'calibrate' ||
+      toolMode === 'draw_wall' ||
+      toolMode === 'place_window' ||
+      toolMode === 'place_door' ||
+      toolMode === 'wall_cabinet_i' ||
+      toolMode === 'wall_cabinet_l' ||
+      toolMode === 'curved_cabinet';
+
+    if (viewMode !== 'iso' && (isDraftingTool || draftWall || (toolMode === 'floor_patch' && patchStartRef.current))) {
+      const wp = screenToWorld(e.clientX, e.clientY);
+      if (isDraftingTool) {
+        setHoverWorldPt(wp);
         setOsnapPoint(findOsnapPoint(wp, toolMode === 'measure'));
-      } else if (osnapPoint) {
-        setOsnapPoint(null);
       }
 
       if (draftWall) {
@@ -2086,6 +2189,8 @@ export default function App() {
         });
         return;
       }
+    } else if (osnapPoint) {
+      setOsnapPoint(null);
     }
 
     const dr = dragRef.current;
@@ -2094,7 +2199,9 @@ export default function App() {
     const dyScreen = e.clientY - dr.startScreenY;
 
     if (dr.kind === 'pan') {
-      setPan({ x: dr.origPanX + dxScreen, y: dr.origPanY + dyScreen });
+      scheduleGestureUpdate({
+        pan: { x: dr.origPanX + dxScreen, y: dr.origPanY + dyScreen },
+      });
       return;
     }
 
@@ -2179,6 +2286,34 @@ export default function App() {
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+
+    if (pinchRef.current) {
+      if (activePointersRef.current.size < 2) {
+        pinchRef.current = null;
+        // If 1 finger remains down after pinching, seamlessly hand off to smooth single-finger pan!
+        if (activePointersRef.current.size === 1) {
+          const rem = Array.from(activePointersRef.current.values())[0];
+          dragRef.current = {
+            kind: 'pan',
+            startScreenX: rem.x,
+            startScreenY: rem.y,
+            origPanX: pan.x,
+            origPanY: pan.y,
+            origItemX: 0,
+            origItemY: 0,
+            moved: true,
+          };
+        }
+      }
+      return;
+    }
+
     setSnapGuides([]);
     if (
       dragRef.current?.kind === 'dim_end1' ||
@@ -2294,8 +2429,15 @@ export default function App() {
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-    setZoom((z) => Math.max(0.45, Math.min(3.5, z * factor)));
+    const rect = e.currentTarget.getBoundingClientRect();
+    const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+    const nextZoom = Math.max(0.4, Math.min(4.0, zoom * factor));
+    const ratio = nextZoom / zoom;
+    const relX = e.clientX - (rect.left + rect.width / 2);
+    const relY = e.clientY - (rect.top + rect.height / 2);
+    const nextPanX = relX - (relX - pan.x) * ratio;
+    const nextPanY = relY - (relY - pan.y) * ratio;
+    scheduleGestureUpdate({ zoom: nextZoom, pan: { x: nextPanX, y: nextPanY } });
   };
 
   const handleAddFurniture = (entry: FurnitureCatalogItem) => {
@@ -3495,6 +3637,7 @@ export default function App() {
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
             onWheel={handleWheel}
             onDoubleClick={() => {
               setZoom(1);
