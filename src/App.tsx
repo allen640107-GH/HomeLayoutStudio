@@ -244,6 +244,7 @@ export default function App() {
   const pasteCountRef = useRef<number>(0);
 
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  const [floorMenuOpen, setFloorMenuOpen] = useState(false);
   const [mobileDrawer, setMobileDrawer] = useState<
     'none' | 'tools' | 'catalog' | 'settings'
   >('none');
@@ -1303,6 +1304,7 @@ export default function App() {
   const handlePointerDown = async (e: React.PointerEvent<HTMLCanvasElement>) => {
     setFileMenuOpen(false);
     setUnitMenuOpen(false);
+    setFloorMenuOpen(false);
     if (viewMode === 'iso') {
       dragRef.current = {
         kind: 'pan',
@@ -2434,25 +2436,24 @@ export default function App() {
         onChange={handleOpenProjectFile}
       />
 
-      {/* TOP RESPONSIVE TILE BAR */}
-      <header className="h-[56px] lg:h-[60px] shrink-0 bg-[#FAF8F4] border-b border-[#DDD5C7] px-2.5 lg:px-3 flex items-center justify-between gap-1.5 lg:gap-2 z-30">
-        {/* Left: Sheen Logo + Current Project Name + File Menu + Editable Unit Manager */}
+      {/* TOP RESPONSIVE TOOLBAR (Consolidated, Zero Duplicates, Logical Grouping) */}
+      <header className="h-[56px] lg:h-[60px] shrink-0 bg-[#FAF8F4] border-b border-[#DDD5C7] px-2.5 lg:px-3.5 flex items-center justify-between gap-2 z-30">
+        {/* GROUP 1 & 2 (Left): Brand + Project Name | Project / Unit / Floor Consolidated Cluster */}
         <div className="flex items-center gap-2 min-w-0">
+          {/* Brand Logo + Inline Editable Project Name */}
           <div className="flex items-center gap-2 shrink-0">
             <StudioLogo sheen className="w-8 h-8 lg:w-9 lg:h-9 shrink-0 shadow-xs" />
-            <div className="hidden sm:flex flex-col leading-tight max-w-[140px] lg:max-w-[175px]">
-              <div className="flex items-center gap-1">
-                <input
-                  type="text"
-                  value={projectName}
-                  onChange={(e) => {
-                    setProjectName(e.target.value);
-                    setIsDirty(true);
-                  }}
-                  title="點擊直接修改當下專案名稱"
-                  className="w-full bg-transparent hover:bg-[#EFEAE0]/70 focus:bg-white border border-transparent focus:border-[#D8CEBE] rounded-md px-1 -ml-1 text-xs font-bold text-[#26201B] outline-none truncate"
-                />
-              </div>
+            <div className="hidden sm:flex flex-col leading-tight max-w-[130px] lg:max-w-[165px]">
+              <input
+                type="text"
+                value={projectName}
+                onChange={(e) => {
+                  setProjectName(e.target.value);
+                  setIsDirty(true);
+                }}
+                title="點擊直接修改當下專案名稱"
+                className="w-full bg-transparent hover:bg-[#EFEAE0]/70 focus:bg-white border border-transparent focus:border-[#D8CEBE] rounded-md px-1 -ml-1 text-xs font-bold text-[#26201B] outline-none truncate"
+              />
               <div className="text-[10px] text-[#7D7165] flex items-center gap-1">
                 <span>PlanFlow Studio</span>
                 {isDirty && (
@@ -2462,254 +2463,312 @@ export default function App() {
             </div>
           </div>
 
-          {/* Project File Dropdown Menu */}
-          <div className="relative">
-            <button
-              onClick={() => {
-                setFileMenuOpen((v) => !v);
-                setUnitMenuOpen(false);
-              }}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-[#D8CEBE] hover:bg-[#F3EDE3] text-xs font-bold text-[#2A241F] cursor-pointer"
-            >
-              <span>檔案</span>
-              <ChevronDown className="w-3.5 h-3.5 text-[#7A6B5C]" />
-            </button>
-            {fileMenuOpen && (
-              <div className="absolute left-0 top-full mt-1.5 w-56 bg-[#FAF8F4] border border-[#D8CEBE] rounded-2xl shadow-xl p-1.5 z-50 text-xs space-y-0.5">
-                <div className="px-2.5 py-1.5 border-b border-[#EAE2D5] mb-1">
-                  <div className="text-[10px] text-[#8C7E70] mb-0.5">專案名稱</div>
-                  <input
-                    type="text"
-                    value={projectName}
-                    onChange={(e) => setProjectName(e.target.value)}
-                    className="w-full bg-white border border-[#DDD5C7] rounded-lg px-2 py-1 text-xs font-bold text-[#2A241F] outline-none"
-                  />
-                </div>
-                <button
-                  onClick={handleNewBlankProject}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
-                >
-                  <FilePlus2 className="w-4 h-4 text-[#8A5A2B]" />
-                  開新空白專案
-                </button>
-                <button
-                  onClick={() => {
-                    setFileMenuOpen(false);
-                    projectFileInputRef.current?.click();
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
-                >
-                  <FolderOpen className="w-4 h-4 text-[#246D8A]" />
-                  開啟本機舊檔 (.pflow)
-                </button>
-                <button
-                  onClick={handleSaveProjectFile}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-bold text-[#2A241F] cursor-pointer"
-                >
-                  <Save className="w-4 h-4 text-emerald-700" />
-                  儲存專案檔 (.pflow)
-                </button>
-                <button
-                  onClick={() => {
-                    setFileMenuOpen(false);
-                    setShowStartHub(true);
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
-                >
-                  <Sparkles className="w-4 h-4 text-[#A0703B]" />
-                  開啟啟動大廳 (Start Hub)
-                </button>
-                <div className="h-px bg-[#EAE2D5] my-1" />
-                <button
-                  onClick={() => {
-                    setFileMenuOpen(false);
-                    setShowExportModal(true);
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
-                >
-                  <Download className="w-4 h-4 text-[#5B5045]" />
-                  匯出中心 (2K~6K PNG / AI 向量)
-                </button>
-                <button
-                  onClick={() => {
-                    setFileMenuOpen(false);
-                    setShowBom(true);
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
-                >
-                  <ClipboardList className="w-4 h-4 text-[#5B5045]" />
-                  匯出尺寸台尺清單 (.csv)
-                </button>
-              </div>
-            )}
-          </div>
+          <div className="hidden sm:block h-5 w-px bg-[#DFD6C7] shrink-0" />
 
-          {/* Editable Multi-Unit Manager Dropdown */}
-          <div className="hidden md:block relative">
-            <button
-              onClick={() => {
-                setUnitMenuOpen((v) => !v);
-                setFileMenuOpen(false);
-              }}
-              className="flex items-center gap-1.5 bg-[#F2EDE4] hover:bg-[#EAE2D5] px-2.5 py-1.5 rounded-xl border border-[#DFD6C7] text-xs cursor-pointer max-w-[210px]"
-            >
-              <span className="text-[11px] font-bold text-[#7A6B5C] shrink-0">
-                戶型
-              </span>
-              <span className="font-bold text-[#2A241F] truncate">
-                {unit.name}
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-[#7A6B5C] shrink-0" />
-            </button>
-
-            {unitMenuOpen && (
-              <div className="absolute left-0 top-full mt-1.5 w-80 bg-[#FAF8F4] border border-[#D8CEBE] rounded-2xl shadow-2xl p-2 z-50 text-xs space-y-1.5">
-                <div className="flex items-center justify-between px-2 py-1 border-b border-[#EAE2D5]">
-                  <span className="font-bold text-[#6E5B47]">
-                    專案戶型管理 ({units.length})
-                  </span>
+          {/* Unified Project / Unit / Floor Material Dropdown Cluster */}
+          <div className="flex items-center gap-1.5">
+            {/* 1. File / Project Menu (No duplicate Save/Export!) */}
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setFileMenuOpen((v) => !v);
+                  setUnitMenuOpen(false);
+                  setFloorMenuOpen(false);
+                }}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                  fileMenuOpen
+                    ? 'bg-[#2A241F] text-[#FAF7F2] border-[#2A241F]'
+                    : 'bg-white border-[#D8CEBE] hover:bg-[#F3EDE3] text-[#2A241F]'
+                }`}
+              >
+                <span>檔案</span>
+                <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+              </button>
+              {fileMenuOpen && (
+                <div className="absolute left-0 top-full mt-1.5 w-56 bg-[#FAF8F4] border border-[#D8CEBE] rounded-2xl shadow-xl p-1.5 z-50 text-xs space-y-0.5">
+                  {/* Mobile-only project name fallback (hidden on sm+ to avoid duplicating header input) */}
+                  <div className="sm:hidden px-2.5 py-1.5 border-b border-[#EAE2D5] mb-1">
+                    <div className="text-[10px] text-[#8C7E70] mb-0.5">專案名稱</div>
+                    <input
+                      type="text"
+                      value={projectName}
+                      onChange={(e) => {
+                        setProjectName(e.target.value);
+                        setIsDirty(true);
+                      }}
+                      className="w-full bg-white border border-[#DDD5C7] rounded-lg px-2 py-1 text-xs font-bold text-[#2A241F] outline-none"
+                    />
+                  </div>
                   <button
-                    onClick={handleAddBlankUnit}
-                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#2A241F] text-[#FAF7F2] text-[11px] font-bold hover:opacity-90 cursor-pointer"
+                    onClick={() => {
+                      setFileMenuOpen(false);
+                      setShowStartHub(true);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
                   >
-                    <Plus className="w-3 h-3" />
-                    新增戶型
+                    <Sparkles className="w-4 h-4 text-[#A0703B]" />
+                    開啟啟動大廳 (Start Hub)
+                  </button>
+                  <button
+                    onClick={handleNewBlankProject}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
+                  >
+                    <FilePlus2 className="w-4 h-4 text-[#8A5A2B]" />
+                    開新空白專案
+                  </button>
+                  <button
+                    onClick={() => {
+                      setFileMenuOpen(false);
+                      projectFileInputRef.current?.click();
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
+                  >
+                    <FolderOpen className="w-4 h-4 text-[#246D8A]" />
+                    開啟本機舊檔 (.pflow)
+                  </button>
+                  <div className="h-px bg-[#EAE2D5] my-1" />
+                  <button
+                    onClick={() => {
+                      setFileMenuOpen(false);
+                      handleResetSample();
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4 text-[#8A5A2B]" />
+                    還原此戶型預設範例
+                  </button>
+                  <button
+                    onClick={() => {
+                      setFileMenuOpen(false);
+                      setShowBom(true);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[#EFEAE0] text-left font-semibold cursor-pointer"
+                  >
+                    <ClipboardList className="w-4 h-4 text-[#5B5045]" />
+                    尺寸台尺清單 (BOM .csv)
                   </button>
                 </div>
+              )}
+            </div>
 
-                <div className="max-h-72 overflow-y-auto studio-scroll space-y-1">
-                  {units.map((u) => {
-                    const isEditing = editingUnitId === u.id;
-                    const isCurrent = u.id === unitId;
-                    if (isEditing) {
+            {/* 2. Editable Multi-Unit Manager Dropdown */}
+            <div className="hidden md:block relative">
+              <button
+                onClick={() => {
+                  setUnitMenuOpen((v) => !v);
+                  setFileMenuOpen(false);
+                  setFloorMenuOpen(false);
+                }}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs cursor-pointer max-w-[195px] transition ${
+                  unitMenuOpen
+                    ? 'bg-[#2A241F] text-[#FAF7F2] border-[#2A241F]'
+                    : 'bg-[#F2EDE4] hover:bg-[#EAE2D5] border-[#DFD6C7] text-[#2A241F]'
+                }`}
+              >
+                <span className="text-[11px] font-bold opacity-70 shrink-0">
+                  戶型
+                </span>
+                <span className="font-bold truncate">{unit.name}</span>
+                <ChevronDown className="w-3.5 h-3.5 opacity-70 shrink-0" />
+              </button>
+
+              {unitMenuOpen && (
+                <div className="absolute left-0 top-full mt-1.5 w-80 bg-[#FAF8F4] border border-[#D8CEBE] rounded-2xl shadow-2xl p-2 z-50 text-xs space-y-1.5">
+                  <div className="flex items-center justify-between px-2 py-1 border-b border-[#EAE2D5]">
+                    <span className="font-bold text-[#6E5B47]">
+                      專案戶型管理 ({units.length})
+                    </span>
+                    <button
+                      onClick={handleAddBlankUnit}
+                      className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#2A241F] text-[#FAF7F2] text-[11px] font-bold hover:opacity-90 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      新增戶型
+                    </button>
+                  </div>
+
+                  <div className="max-h-72 overflow-y-auto studio-scroll space-y-1">
+                    {units.map((u) => {
+                      const isEditing = editingUnitId === u.id;
+                      const isCurrent = u.id === unitId;
+                      if (isEditing) {
+                        return (
+                          <div
+                            key={u.id}
+                            className="p-2 rounded-xl bg-white border border-[#BFA88B] space-y-1.5"
+                          >
+                            <input
+                              type="text"
+                              value={editUnitName}
+                              onChange={(e) => setEditUnitName(e.target.value)}
+                              placeholder="輸入戶型名稱 (如 A1 戶・3房)"
+                              className="w-full px-2 py-1 rounded-lg border border-[#D8CEBE] bg-[#FAF8F4] font-bold text-xs outline-none"
+                            />
+                            <input
+                              type="text"
+                              value={editUnitSub}
+                              onChange={(e) => setEditUnitSub(e.target.value)}
+                              placeholder="輸入戶型備註 / 坪數說明"
+                              className="w-full px-2 py-1 rounded-lg border border-[#D8CEBE] bg-[#FAF8F4] text-[11px] outline-none"
+                            />
+                            <div className="flex justify-end gap-1.5">
+                              <button
+                                onClick={() => setEditingUnitId(null)}
+                                className="px-2 py-1 rounded-lg bg-[#EFEAE0] text-[#5B5045] font-semibold cursor-pointer"
+                              >
+                                取消
+                              </button>
+                              <button
+                                onClick={() => handleSaveEditUnit(u.id)}
+                                className="px-2.5 py-1 rounded-lg bg-[#2A241F] text-white font-bold cursor-pointer"
+                              >
+                                儲存
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      }
                       return (
                         <div
                           key={u.id}
-                          className="p-2 rounded-xl bg-white border border-[#BFA88B] space-y-1.5"
+                          className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border transition ${
+                            isCurrent
+                              ? 'bg-[#EFE5D7] border-[#C9B396]'
+                              : 'bg-white border-transparent hover:bg-[#F3EDE3]'
+                          }`}
                         >
-                          <input
-                            type="text"
-                            value={editUnitName}
-                            onChange={(e) => setEditUnitName(e.target.value)}
-                            placeholder="輸入戶型名稱 (如 A1 戶・3房)"
-                            className="w-full px-2 py-1 rounded-lg border border-[#D8CEBE] bg-[#FAF8F4] font-bold text-xs outline-none"
-                          />
-                          <input
-                            type="text"
-                            value={editUnitSub}
-                            onChange={(e) => setEditUnitSub(e.target.value)}
-                            placeholder="輸入戶型備註 / 坪數說明"
-                            className="w-full px-2 py-1 rounded-lg border border-[#D8CEBE] bg-[#FAF8F4] text-[11px] outline-none"
-                          />
-                          <div className="flex justify-end gap-1.5">
+                          <button
+                            onClick={() => switchUnit(u.id)}
+                            className="flex-1 min-w-0 text-left cursor-pointer"
+                          >
+                            <div className="font-bold text-[#2A241F] truncate">
+                              {u.name}
+                            </div>
+                            <div className="text-[10px] text-[#7A6D5F] truncate">
+                              {u.subtitle || '無備註'}
+                            </div>
+                          </button>
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
-                              onClick={() => setEditingUnitId(null)}
-                              className="px-2 py-1 rounded-lg bg-[#EFEAE0] text-[#5B5045] font-semibold cursor-pointer"
+                              onClick={() => handleStartEditUnit(u)}
+                              className="p-1.5 rounded-lg hover:bg-white text-[#5B5045] cursor-pointer"
+                              title="編輯名稱與備註"
                             >
-                              取消
+                              <Pencil className="w-3.5 h-3.5" />
                             </button>
                             <button
-                              onClick={() => handleSaveEditUnit(u.id)}
-                              className="px-2.5 py-1 rounded-lg bg-[#2A241F] text-white font-bold cursor-pointer"
+                              onClick={() => handleDeleteUnit(u.id)}
+                              className="p-1.5 rounded-lg hover:bg-red-50 text-[#7A6D5F] hover:text-red-600 cursor-pointer"
+                              title="刪除此戶型"
                             >
-                              儲存
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </div>
                       );
-                    }
-                    return (
-                      <div
-                        key={u.id}
-                        className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border transition ${
-                          isCurrent
-                            ? 'bg-[#EFE5D7] border-[#C9B396]'
-                            : 'bg-white border-transparent hover:bg-[#F3EDE3]'
-                        }`}
-                      >
-                        <button
-                          onClick={() => switchUnit(u.id)}
-                          className="flex-1 min-w-0 text-left cursor-pointer"
-                        >
-                          <div className="font-bold text-[#2A241F] truncate">
-                            {u.name}
-                          </div>
-                          <div className="text-[10px] text-[#7A6D5F] truncate">
-                            {u.subtitle || '無備註'}
-                          </div>
-                        </button>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            onClick={() => handleStartEditUnit(u)}
-                            className="p-1.5 rounded-lg hover:bg-white text-[#5B5045] cursor-pointer"
-                            title="編輯名稱與備註"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteUnit(u.id)}
-                            className="p-1.5 rounded-lg hover:bg-red-50 text-[#7A6D5F] hover:text-red-600 cursor-pointer"
-                            title="刪除此戶型"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
+                    })}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
 
-          <div className="hidden xl:flex items-center gap-1.5">
-            <select
-              value={floorMat}
-              onChange={(e) => {
-                setFloorMat(e.target.value as FloorMaterial);
-                setIsDirty(true);
-              }}
-              className="bg-white border border-[#DDD5C7] rounded-xl px-2 py-1.5 text-xs font-semibold text-[#3F362E] cursor-pointer outline-none"
-            >
-              {FLOOR_MATERIALS.map((m) => (
-                <option key={m.id} value={m.id}>
-                  地坪：{m.label}
-                </option>
-              ))}
-            </select>
-            <select
-              value={tileGridSize}
-              onChange={(e) => {
-                setTileGridSize(Number(e.target.value) as TileGridSize);
-                setIsDirty(true);
-              }}
-              title="拋光石英磚／石材磁磚分割大小 (1:1 真實公分)"
-              className="bg-white border border-[#DDD5C7] rounded-xl px-2 py-1.5 text-xs font-semibold text-[#6E563B] cursor-pointer outline-none"
-            >
-              {TILE_GRID_SIZES.map((g) => (
-                <option key={g.size} value={g.size}>
-                  磚縫 {g.label}
-                </option>
-              ))}
-            </select>
-            <select
-              value={tileMat}
-              onChange={(e) => {
-                setTileMat(e.target.value as TileMaterial);
-                setIsDirty(true);
-              }}
-              className="bg-white border border-[#DDD5C7] rounded-xl px-2 py-1.5 text-xs font-semibold text-[#3F362E] cursor-pointer outline-none"
-            >
-              {TILE_MATERIALS.map((m) => (
-                <option key={m.id} value={m.id}>
-                  廚衛：{m.label}
-                </option>
-              ))}
-            </select>
+            {/* 3. Consolidated Floor & Tile Material Popover (Replaces 3 separate selects!) */}
+            <div className="hidden md:block relative">
+              <button
+                onClick={() => {
+                  setFloorMenuOpen((v) => !v);
+                  setFileMenuOpen(false);
+                  setUnitMenuOpen(false);
+                }}
+                title="設定全室主地坪、廚衛磁磚與磚縫分割尺寸"
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                  floorMenuOpen
+                    ? 'bg-[#2A241F] text-[#FAF7F2] border-[#2A241F]'
+                    : 'bg-white hover:bg-[#F3EDE3] border-[#D8CEBE] text-[#3F362E]'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5 opacity-80" />
+                <span>地坪材質</span>
+                <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+              </button>
+
+              {floorMenuOpen && (
+                <div className="absolute left-0 top-full mt-1.5 w-72 bg-[#FAF8F4] border border-[#D8CEBE] rounded-2xl shadow-2xl p-3 z-50 text-xs space-y-3">
+                  <div className="flex items-center justify-between border-b border-[#EAE2D5] pb-1.5">
+                    <span className="font-bold text-[#2A241F]">全室地坪與磁磚設定</span>
+                    <span className="text-[10px] text-[#8C7E70]">1:1 實寸比例</span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-[#6E5B47]">
+                      全室主地坪
+                    </label>
+                    <select
+                      value={floorMat}
+                      onChange={(e) => {
+                        setFloorMat(e.target.value as FloorMaterial);
+                        setIsDirty(true);
+                      }}
+                      className="w-full bg-white border border-[#DDD5C7] rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#2A241F] cursor-pointer outline-none"
+                    >
+                      {FLOOR_MATERIALS.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-[#6E5B47]">
+                      廚衛／陽台磁磚
+                    </label>
+                    <select
+                      value={tileMat}
+                      onChange={(e) => {
+                        setTileMat(e.target.value as TileMaterial);
+                        setIsDirty(true);
+                      }}
+                      className="w-full bg-white border border-[#DDD5C7] rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#2A241F] cursor-pointer outline-none"
+                    >
+                      {TILE_MATERIALS.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-[#6E5B47]">
+                      拋光石英磚／石材分割大小
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {TILE_GRID_SIZES.map((g) => (
+                        <button
+                          key={g.size}
+                          onClick={() => {
+                            setTileGridSize(g.size);
+                            setIsDirty(true);
+                          }}
+                          className={`py-1.5 px-2 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
+                            tileGridSize === g.size
+                              ? 'bg-[#2A241F] text-white border-[#2A241F]'
+                              : 'bg-white border-[#DDD5C7] text-[#4A4036] hover:bg-[#F3EDE3]'
+                          }`}
+                        >
+                          {g.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Center: 4 View/Style Mode Switcher (Warm 2.5D / Watercolor / Modern Luxe Editorial / 2.5D Dollhouse) */}
+        {/* GROUP 3 (Center): 4 View/Style Mode Switcher (+ inline Iso Rotate when in 2.5D) */}
         <div className="flex items-center gap-0.5 sm:gap-1 bg-[#EFEAE0] p-1 rounded-2xl border border-[#DFD6C7] shrink-0">
           <button
             onClick={() => setViewMode('studio3d')}
@@ -2752,78 +2811,93 @@ export default function App() {
           >
             🏠 2.5D
           </button>
+          {viewMode === 'iso' && (
+            <>
+              <div className="h-4 w-px bg-[#D5C9B6] mx-0.5" />
+              <button
+                onClick={() => setIsoQuarter((q) => (q + 1) % 4)}
+                className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-white text-[#5B4126] text-[11px] sm:text-xs font-bold hover:bg-[#FAF7F2] cursor-pointer shadow-2xs"
+                title="旋轉 2.5D 視角 90°"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">換一面</span>
+              </button>
+            </>
+          )}
         </div>
 
-        {/* Right: Quick Actions */}
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-          {viewMode === 'iso' && (
-            <button
-              onClick={() => setIsoQuarter((q) => (q + 1) % 4)}
-              className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-[#EFE4D3] border border-[#D4C2A8] text-[#5B4126] text-[11px] sm:text-xs font-bold cursor-pointer"
-            >
-              <RotateCw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">換一面</span>
-            </button>
-          )}
-          <button
-            onClick={handleResetSample}
-            className="hidden lg:flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-[#DDD5C7] text-xs font-semibold text-[#473E35] hover:bg-[#F3EDE3] cursor-pointer"
-            title="還原範例配置"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-[#A0703B]" />
-            範例
-          </button>
-          {clipboard && (
-            <button
-              onClick={handlePasteClipboard}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EFE5D7] border border-[#C9B396] text-[#5B4126] text-[11px] sm:text-xs font-bold hover:bg-[#E7DAC6] cursor-pointer"
-              title="貼上剛剛複製的物件 (Ctrl+V)"
-            >
-              <Clipboard className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">貼上</span>
-            </button>
-          )}
-          <button
-            onClick={handleUndo}
-            disabled={history.length === 0}
-            className="flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#DDD5C7] text-[#473E35] hover:bg-[#F3EDE3] disabled:opacity-40 cursor-pointer"
-            title="復原 (Ctrl+Z)"
-          >
-            <Undo2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={handleSaveProjectFile}
-            className="relative hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-[#DDD5C7] text-xs font-bold text-[#3F362E] hover:bg-[#F3EDE3] cursor-pointer"
-            title={isDirty ? '有尚未儲存的變更，點擊儲存 (.pflow)' : '儲存專案檔 (.pflow)'}
-          >
-            <Save className="w-3.5 h-3.5 text-emerald-700" />
-            存檔
-            {isDirty && (
-              <span className="w-2 h-2 rounded-full bg-amber-500 absolute -top-0.5 -right-0.5 ring-2 ring-white" />
+        {/* GROUP 4 (Right): Edit | Primary Save & Export | Utilities */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Edit Actions */}
+          <div className="flex items-center gap-1">
+            {clipboard && (
+              <button
+                onClick={handlePasteClipboard}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EFE5D7] border border-[#C9B396] text-[#5B4126] text-[11px] sm:text-xs font-bold hover:bg-[#E7DAC6] cursor-pointer"
+                title="貼上剛剛複製的物件 (Ctrl+V)"
+              >
+                <Clipboard className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">貼上</span>
+              </button>
             )}
-          </button>
-          <button
-            onClick={() => setShowHelpModal(true)}
-            className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-white border border-[#DDD5C7] text-xs font-bold text-[#473E35] hover:bg-[#F3EDE3] cursor-pointer"
-            title="開啟基本使用教學"
-          >
-            <HelpCircle className="w-3.5 h-3.5 text-[#8A5A2B]" />
-            <span className="hidden md:inline">幫助</span>
-          </button>
-          <button
-            onClick={toggleFullscreen}
-            className="hidden lg:flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#DDD5C7] text-[#473E35] hover:bg-[#F3EDE3] cursor-pointer"
-            title="全螢幕"
-          >
-            <Maximize2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setShowExportModal(true)}
-            className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#2A241F] text-[#FAF7F2] text-[11px] sm:text-xs font-bold hover:opacity-90 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">匯出</span>
-          </button>
+            <button
+              onClick={handleUndo}
+              disabled={history.length === 0}
+              className="flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#DDD5C7] text-[#473E35] hover:bg-[#F3EDE3] disabled:opacity-40 cursor-pointer"
+              title="復原上一步 (Ctrl+Z)"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="hidden sm:block h-5 w-px bg-[#DFD6C7]" />
+
+          {/* Primary Save & Export Actions (Single source of truth, not duplicated in File menu) */}
+          <div className="flex items-center gap-1">
+            <button
+              onClick={handleSaveProjectFile}
+              className="relative flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-white border border-[#DDD5C7] text-xs font-bold text-[#3F362E] hover:bg-[#F3EDE3] cursor-pointer"
+              title={
+                isDirty
+                  ? '有尚未儲存的變更，點擊儲存專案檔 (.pflow)'
+                  : '儲存專案檔 (.pflow)'
+              }
+            >
+              <Save className="w-3.5 h-3.5 text-emerald-700" />
+              <span className="hidden sm:inline">存檔</span>
+              {isDirty && (
+                <span className="w-2 h-2 rounded-full bg-amber-500 absolute -top-0.5 -right-0.5 ring-2 ring-white" />
+              )}
+            </button>
+            <button
+              onClick={() => setShowExportModal(true)}
+              className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#2A241F] text-[#FAF7F2] text-[11px] sm:text-xs font-bold hover:opacity-90 cursor-pointer"
+              title="匯出高解析 PNG 或 Adobe Illustrator 向量圖檔"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">匯出</span>
+            </button>
+          </div>
+
+          <div className="hidden md:block h-5 w-px bg-[#DFD6C7]" />
+
+          {/* Utility Icons (Help + Fullscreen) */}
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setShowHelpModal(true)}
+              className="flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#DDD5C7] text-[#8A5A2B] hover:bg-[#F3EDE3] cursor-pointer"
+              title="基本使用教學 (幫助)"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+            <button
+              onClick={toggleFullscreen}
+              className="hidden lg:flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#DDD5C7] text-[#473E35] hover:bg-[#F3EDE3] cursor-pointer"
+              title="切換全螢幕"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </header>
 
