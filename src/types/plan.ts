@@ -27,8 +27,8 @@ export interface CustomFloorPatch {
 
 export type ToolMode =
   | 'select'
-  | 'wardrobe_i'
-  | 'wardrobe_l'
+  | 'wall_cabinet_i'
+  | 'wall_cabinet_l'
   | 'curved_cabinet'
   | 'floor_patch'
   | 'text'
@@ -45,9 +45,20 @@ export interface TextAnnotation {
   x: number; // cm
   y: number; // cm
   fontFamily: TextFontFamily;
-  fontWeight: 300 | 500 | 700; // 300 細黑體, 500 加粗一級, 700 粗體
-  fontSize: number; // cm-scaled px (default 18)
+  fontWeight: 300 | 500 | 700;
+  fontSize: number;
   color: string;
+}
+
+/** 可編輯、可鎖點的 CAD 尺寸標註線 */
+export interface DimensionLineItem {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  offset: number; // perpendicular offset in cm
+  customLabel?: string; // 若使用者手動修改參數，顯示此文字
 }
 
 export interface SnapGuide {
@@ -65,9 +76,6 @@ export type FurnitureCategory =
   | 'appliance'
   | 'decor';
 
-/**
- * 100% 完整涵蓋 NiBO 官網全部 16 類圖塊（含透天車庫汽車、獨立櫃子、餐桌椅組等）
- */
 export type FurnitureType =
   | 'wardrobe'
   | 'wardrobe_l'
@@ -86,11 +94,16 @@ export type FurnitureType =
   | 'dining_set_rect'
   | 'desk'
   | 'coffee_table'
+  | 'coffee_table_stone_rect'
+  | 'coffee_table_stone_round'
   | 'chair'
   | 'rug_rect'
   | 'rug_round'
   | 'plant_fiddle'
-  | 'plant_monstera';
+  | 'plant_monstera'
+  | 'plant_olive'
+  | 'plant_palm'
+  | 'plant_cactus';
 
 export type ZLayer = 'rug' | 'chair' | 'furniture' | 'table' | 'decor';
 
@@ -131,6 +144,7 @@ export interface ArchSlidingDoor {
 }
 
 export interface ArchDoor {
+  id?: string;
   hx: number;
   hy: number;
   w: number;
@@ -157,12 +171,12 @@ export interface FurnitureItem {
   id: string;
   type: FurnitureType;
   label: string;
-  x: number; // center x (cm)
-  y: number; // center y (cm)
-  width: number; // cm
-  depth: number; // cm
-  height3d: number; // cm for 2.5D extrusion
-  rotation: number; // degrees 0..359
+  x: number;
+  y: number;
+  width: number;
+  depth: number;
+  height3d: number;
+  rotation: number;
   color: string;
   shadeColor: string;
   flipX?: boolean;
@@ -173,24 +187,23 @@ export interface FurnitureItem {
 export interface CurvedCabinetItem {
   id: string;
   label: string;
-  points: Point[]; // polyline points in cm
-  depth: number; // cm
-  cornerRadius: number; // cm
+  kind?: 'cabinet' | 'wardrobe';
+  points: Point[];
+  depth: number;
+  cornerRadius: number;
   color: string;
   shadeColor: string;
 }
 
-/** 客戶上傳墨線圖自動去白底＋魔術棒分層遮罩 */
 export interface CustomInkLayer {
   originalDataUrl: string;
   transparentInkDataUrl: string;
   naturalWidth: number;
   naturalHeight: number;
-  pxPerCm: number; // calibrated scale
-  offsetX: number; // cm
-  offsetY: number; // cm
+  pxPerCm: number;
+  offsetX: number;
+  offsetY: number;
   opacity: number;
-  /** 魔術棒點擊產生的分區遮罩（木地板 / 磁磚） */
   zoneMasks: {
     id: string;
     surface: 'wood' | 'tile';
@@ -237,4 +250,25 @@ export interface HistoryState {
   furniture: FurnitureItem[];
   curvedCabinets: CurvedCabinetItem[];
   textAnnotations: TextAnnotation[];
+  dimLines: DimensionLineItem[];
+  doors: ArchDoor[];
+}
+
+/** 專屬軟體專案檔格式 (.atplan) */
+export interface AtelierProjectFile {
+  format: 'AtelierPlan Project File';
+  version: '1.0';
+  savedAt: string;
+  projectName: string;
+  unitId: string;
+  floorMat: FloorMaterial;
+  tileMat: TileMaterial;
+  roomMaterials: Record<string, SurfaceMaterial>;
+  customPatches: CustomFloorPatch[];
+  furniture: FurnitureItem[];
+  curvedCabinets: CurvedCabinetItem[];
+  textAnnotations: TextAnnotation[];
+  dimLines: DimensionLineItem[];
+  doors: ArchDoor[];
+  customInk: CustomInkLayer | null;
 }

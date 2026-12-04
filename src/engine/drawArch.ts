@@ -7,6 +7,7 @@ import type {
   CurvedCabinetItem,
   CustomFloorPatch,
   CustomInkLayer,
+  DimensionLineItem,
   FloorMaterial,
   FurnitureItem,
   Point,
@@ -200,10 +201,11 @@ function drawSlidingDoor(ctx: CanvasRenderingContext2D, sd: ArchSlidingDoor) {
 function drawCNSDoor(
   ctx: CanvasRenderingContext2D,
   d: ArchDoor,
-  style: RenderStyle
+  style: RenderStyle,
+  isSelected = false
 ) {
   ctx.save();
-  ctx.fillStyle = d.entry ? '#5E4632' : '#7D6650';
+  ctx.fillStyle = isSelected ? '#1E82A0' : d.entry ? '#5E4632' : '#7D6650';
   if (d.jambAxis === 'x') {
     ctx.fillRect(d.jamb1, d.jambPos, 4, d.wallT);
     ctx.fillRect(d.jamb2 - 4, d.jambPos, 4, d.wallT);
@@ -213,9 +215,12 @@ function drawCNSDoor(
   }
   const rad1 = (d.startDeg * Math.PI) / 180;
   const rad2 = (d.endDeg * Math.PI) / 180;
-  ctx.strokeStyle =
-    style === 'studio3d' ? 'rgba(92, 76, 60, 0.58)' : 'rgba(68, 56, 44, 0.65)';
-  ctx.lineWidth = 1.25;
+  ctx.strokeStyle = isSelected
+    ? '#1E82A0'
+    : style === 'studio3d'
+      ? 'rgba(92, 76, 60, 0.58)'
+      : 'rgba(68, 56, 44, 0.65)';
+  ctx.lineWidth = isSelected ? 2 : 1.25;
   ctx.setLineDash([5, 4]);
   ctx.beginPath();
   ctx.arc(d.hx, d.hy, d.w - 4, rad1, rad2, !!d.ccw);
@@ -226,77 +231,90 @@ function drawCNSDoor(
   ctx.translate(d.hx, d.hy);
   ctx.rotate(rad2);
   setShadow(ctx, 4, 1, 2, 0.22);
-  ctx.fillStyle = d.entry ? '#7B5B3E' : '#C9AA85';
+  ctx.fillStyle = isSelected ? '#2C8EB0' : d.entry ? '#7B5B3E' : '#C9AA85';
   roundRect(ctx, 0, -2.5, d.w - 4, 5, 1.5);
   ctx.fill();
   noShadow(ctx);
-  ctx.strokeStyle = '#4A3A2C';
-  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = isSelected ? '#0F5266' : '#4A3A2C';
+  ctx.lineWidth = isSelected ? 1.5 : 1.1;
   ctx.stroke();
   ctx.restore();
   ctx.restore();
 }
 
-function drawDimLine(
+function drawEditableDimLine(
   ctx: CanvasRenderingContext2D,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  text: string,
-  offset: number
+  dim: DimensionLineItem,
+  isSelected = false
 ) {
   ctx.save();
-  const horiz = Math.abs(y2 - y1) < 1;
-  ctx.strokeStyle = '#6C6054';
-  ctx.lineWidth = 1;
-  ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+  const dx = dim.x2 - dim.x1;
+  const dy = dim.y2 - dim.y1;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 2) {
+    ctx.restore();
+    return;
+  }
+  const ux = dx / dist;
+  const uy = dy / dist;
+  // Normal perpendicular vector
+  const nx = -uy;
+  const ny = ux;
+  const off = dim.offset;
+
+  const ax = dim.x1 + nx * off;
+  const ay = dim.y1 + ny * off;
+  const bx = dim.x2 + nx * off;
+  const by = dim.y2 + ny * off;
+
+  const strokeCol = isSelected ? '#1E82A0' : '#6C6054';
+  ctx.strokeStyle = strokeCol;
+  ctx.lineWidth = isSelected ? 1.8 : 1.1;
+
+  // Extension lines from object endpoints to dimension line
+  const extDir = off >= 0 ? 1 : -1;
+  ctx.beginPath();
+  ctx.moveTo(dim.x1 + nx * extDir * 3, dim.y1 + ny * extDir * 3);
+  ctx.lineTo(ax + nx * extDir * 6, ay + ny * extDir * 6);
+  ctx.moveTo(dim.x2 + nx * extDir * 3, dim.y2 + ny * extDir * 3);
+  ctx.lineTo(bx + nx * extDir * 6, by + ny * extDir * 6);
+  // Main dimension line
+  ctx.moveTo(ax - ux * 4, ay - uy * 4);
+  ctx.lineTo(bx + ux * 4, by + uy * 4);
+  ctx.stroke();
+
+  // 45-degree architectural ticks at both ends
+  const tickAngle = Math.atan2(dy, dx) + Math.PI / 4;
+  const tx = Math.cos(tickAngle) * 5;
+  const ty = Math.sin(tickAngle) * 5;
+  ctx.lineWidth = isSelected ? 2.2 : 1.5;
+  ctx.beginPath();
+  ctx.moveTo(ax - tx, ay - ty);
+  ctx.lineTo(ax + tx, ay + ty);
+  ctx.moveTo(bx - tx, by - ty);
+  ctx.lineTo(bx + tx, by + ty);
+  ctx.stroke();
+
+  // Label text
+  const label = dim.customLabel?.trim() || `${Math.round(dist)} cm`;
+  const mx = (ax + bx) / 2;
+  const my = (ay + by) / 2;
+  let angle = Math.atan2(dy, dx);
+  if (angle > Math.PI / 2 || angle < -Math.PI / 2) {
+    angle += Math.PI;
+  }
+
+  ctx.translate(mx, my);
+  ctx.rotate(angle);
+  ctx.font = '600 12px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+  const tw = ctx.measureText(label).width + 12;
+  ctx.fillStyle = isSelected ? '#1E82A0' : '#F3EFE7';
+  roundRect(ctx, -tw / 2, -9, tw, 18, 5);
+  ctx.fill();
+  ctx.fillStyle = isSelected ? '#FFFFFF' : '#3E352D';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  if (horiz) {
-    const ly = y1 + offset;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1 + (offset > 0 ? 4 : -4));
-    ctx.lineTo(x1, ly + (offset > 0 ? 6 : -6));
-    ctx.moveTo(x2, y2 + (offset > 0 ? 4 : -4));
-    ctx.lineTo(x2, ly + (offset > 0 ? 6 : -6));
-    ctx.moveTo(x1 - 4, ly);
-    ctx.lineTo(x2 + 4, ly);
-    ctx.moveTo(x1 - 4, ly + 4);
-    ctx.lineTo(x1 + 4, ly - 4);
-    ctx.moveTo(x2 - 4, ly + 4);
-    ctx.lineTo(x2 + 4, ly - 4);
-    ctx.stroke();
-    const mx = (x1 + x2) / 2;
-    const tw = ctx.measureText(text).width + 10;
-    ctx.fillStyle = '#F3EFE7';
-    ctx.fillRect(mx - tw / 2, ly - 8, tw, 16);
-    ctx.fillStyle = '#4A4036';
-    ctx.fillText(text, mx, ly);
-  } else {
-    const lx = x1 + offset;
-    ctx.beginPath();
-    ctx.moveTo(x1 + (offset > 0 ? 4 : -4), y1);
-    ctx.lineTo(lx + (offset > 0 ? 6 : -6), y1);
-    ctx.moveTo(x2 + (offset > 0 ? 4 : -4), y2);
-    ctx.lineTo(lx + (offset > 0 ? 6 : -6), y2);
-    ctx.moveTo(lx, y1 - 4);
-    ctx.lineTo(lx, y2 + 4);
-    ctx.moveTo(lx - 4, y1 + 4);
-    ctx.lineTo(lx + 4, y1 - 4);
-    ctx.moveTo(lx - 4, y2 + 4);
-    ctx.lineTo(lx + 4, y2 - 4);
-    ctx.stroke();
-    ctx.save();
-    ctx.translate(lx, (y1 + y2) / 2);
-    ctx.rotate(-Math.PI / 2);
-    const tw = ctx.measureText(text).width + 10;
-    ctx.fillStyle = '#F3EFE7';
-    ctx.fillRect(-tw / 2, -8, tw, 16);
-    ctx.fillStyle = '#4A4036';
-    ctx.fillText(text, 0, 0);
-    ctx.restore();
-  }
+  ctx.fillText(label, 0, 0.5);
   ctx.restore();
 }
 
@@ -452,7 +470,11 @@ export interface Render2DParams {
   furniture: FurnitureItem[];
   curvedCabinets: CurvedCabinetItem[];
   textAnnotations: TextAnnotation[];
+  dimLines: DimensionLineItem[];
+  doors: ArchDoor[];
   snapGuides: SnapGuide[];
+  osnapPoint: Point | null;
+  hoverWorldPt: Point | null;
   selectedId: string | null;
   showDims: boolean;
   zoom: number;
@@ -503,7 +525,11 @@ export function render2DScene(p: Render2DParams) {
     furniture,
     curvedCabinets,
     textAnnotations,
+    dimLines,
+    doors,
     snapGuides,
+    osnapPoint,
+    hoverWorldPt,
     selectedId,
     showDims,
     zoom,
@@ -742,17 +768,19 @@ export function render2DScene(p: Render2DParams) {
     }
   });
 
-  // Architectural Walls, Columns, Shafts, Windows & Doors
+  // Architectural Walls, Columns, Shafts, Windows & Interactive Doors
   unit.walls.forEach((w) => drawBevelWall(ctx, w.x, w.y, w.w, w.h, style));
   unit.columns.forEach((c) => drawRCColumn(ctx, c, style));
   unit.shafts.forEach((s) => drawPipeShaft(ctx, s));
   if (unit.slidingDoor) drawSlidingDoor(ctx, unit.slidingDoor);
   unit.windows.forEach((win) => drawCNSWindow(ctx, win));
-  unit.doors.forEach((d) => drawCNSDoor(ctx, d, style));
+  doors.forEach((d, idx) =>
+    drawCNSDoor(ctx, d, style, (d.id || `door-${idx}`) === selectedId)
+  );
 
   if (showDims) {
-    unit.dims.forEach(([x1, y1, x2, y2, txt, off]) =>
-      drawDimLine(ctx, x1, y1, x2, y2, txt, off)
+    dimLines.forEach((dim) =>
+      drawEditableDimLine(ctx, dim, dim.id === selectedId)
     );
   }
 
@@ -832,7 +860,7 @@ export function render2DScene(p: Render2DParams) {
     ctx.restore();
   });
 
-  // Draft Curved Cabinet Polyline preview
+  // Draft Polyline preview (with live rubber-band to hovered/osnapped point!)
   if (draftPolyline.length > 0) {
     ctx.save();
     ctx.strokeStyle = '#1E82A0';
@@ -842,6 +870,21 @@ export function render2DScene(p: Render2DParams) {
     ctx.moveTo(draftPolyline[0].x, draftPolyline[0].y);
     for (let i = 1; i < draftPolyline.length; i++) {
       ctx.lineTo(draftPolyline[i].x, draftPolyline[i].y);
+    }
+    const targetPt = osnapPoint || hoverWorldPt;
+    if (targetPt) {
+      ctx.lineTo(targetPt.x, targetPt.y);
+      const last = draftPolyline[draftPolyline.length - 1];
+      const segLen = Math.round(Math.hypot(targetPt.x - last.x, targetPt.y - last.y));
+      if (segLen > 5) {
+        drawDimensionBadge(
+          ctx,
+          (last.x + targetPt.x) / 2,
+          (last.y + targetPt.y) / 2 - 14,
+          `${segLen} cm`,
+          '#1E82A0'
+        );
+      }
     }
     ctx.stroke();
     ctx.setLineDash([]);
@@ -854,30 +897,46 @@ export function render2DScene(p: Render2DParams) {
     ctx.restore();
   }
 
-  // Measure Line
-  if (measurePts.length === 2) {
-    const [a, b] = measurePts;
-    ctx.save();
-    ctx.strokeStyle = '#C95B2B';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.stroke();
-    [a, b].forEach((pt) => {
+  // Live CAD Measure Preview (rubber-band from point 1 to osnapped/hovered point!)
+  if (measurePts.length === 1) {
+    const a = measurePts[0];
+    const b = osnapPoint || hoverWorldPt;
+    if (b) {
+      ctx.save();
+      ctx.strokeStyle = '#C95B2B';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.fillStyle = '#C95B2B';
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
+      ctx.arc(a.x, a.y, 4.5, 0, Math.PI * 2);
       ctx.fill();
-    });
-    const dist = Math.round(Math.hypot(b.x - a.x, b.y - a.y));
-    drawDimensionBadge(
-      ctx,
-      (a.x + b.x) / 2,
-      (a.y + b.y) / 2 - 14,
-      `實測 ${dist} cm`,
-      '#C95B2B'
-    );
+      const dist = Math.round(Math.hypot(b.x - a.x, b.y - a.y));
+      if (dist > 3) {
+        drawDimensionBadge(
+          ctx,
+          (a.x + b.x) / 2,
+          (a.y + b.y) / 2 - 14,
+          `${dist} cm`,
+          '#C95B2B'
+        );
+      }
+      ctx.restore();
+    }
+  }
+
+  // CAD Endpoint OSNAP Marker (Orange-Gold Square!)
+  if (osnapPoint) {
+    ctx.save();
+    ctx.strokeStyle = '#E67E22';
+    ctx.fillStyle = 'rgba(230, 126, 34, 0.18)';
+    ctx.lineWidth = 2;
+    ctx.fillRect(osnapPoint.x - 6, osnapPoint.y - 6, 12, 12);
+    ctx.strokeRect(osnapPoint.x - 6, osnapPoint.y - 6, 12, 12);
     ctx.restore();
   }
 

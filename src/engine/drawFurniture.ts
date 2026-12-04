@@ -455,6 +455,119 @@ export function drawFurnitureLocal(
       break;
     }
 
+    case 'coffee_table_stone_rect': {
+      if (withShadow) setShadow(ctx, 14, 5, 8, 0.28);
+      ctx.fillStyle = col;
+      roundRect(ctx, x, y, w, h, 8);
+      ctx.fill();
+      noShadow(ctx);
+
+      ctx.save();
+      roundRect(ctx, x, y, w, h, 8);
+      ctx.clip();
+      const sg = ctx.createLinearGradient(x, y, x + w, y + h);
+      sg.addColorStop(0, 'rgba(255,255,255,0.28)');
+      sg.addColorStop(1, 'rgba(40,34,28,0.14)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(x, y, w, h);
+
+      ctx.strokeStyle = shade;
+      ctx.globalAlpha = 0.48;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x - 4, y + h * 0.25);
+      ctx.bezierCurveTo(x + w * 0.3, y + h * 0.42, x + w * 0.62, y + h * 0.14, x + w + 4, y + h * 0.55);
+      ctx.moveTo(x + w * 0.15, y + h + 4);
+      ctx.bezierCurveTo(x + w * 0.45, y + h * 0.68, x + w * 0.72, y + h * 0.82, x + w + 4, y + h * 0.28);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.restore();
+
+      strokeBevelRect(ctx, x, y, w, h, 8, style);
+
+      const horiz = w >= h;
+      ctx.save();
+      ctx.translate(horiz ? -w * 0.2 : 0, horiz ? 0 : -h * 0.2);
+      setShadow(ctx, 4, 1, 2, 0.18);
+      ctx.fillStyle = '#FAF8F4';
+      roundRect(ctx, -13, -9, 26, 18, 2);
+      ctx.fill();
+      noShadow(ctx);
+      ctx.fillStyle = '#C9A878';
+      ctx.fillRect(-9, -5, 7, 7);
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(horiz ? w * 0.22 : 0, horiz ? 0 : h * 0.22);
+      setShadow(ctx, 4, 1, 2, 0.18);
+      ctx.fillStyle = '#D5C3A5';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.min(w, h) * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+      noShadow(ctx);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.min(w, h) * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
+
+    case 'coffee_table_stone_round': {
+      const r = Math.min(w, h) / 2;
+      if (withShadow) setShadow(ctx, 15, 5, 8, 0.28);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+      noShadow(ctx);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.clip();
+      const rg = ctx.createRadialGradient(-r * 0.3, -r * 0.3, 4, 0, 0, r);
+      rg.addColorStop(0, 'rgba(255,255,255,0.34)');
+      rg.addColorStop(1, 'rgba(42,34,26,0.16)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+
+      ctx.strokeStyle = shade;
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-r, -r * 0.2);
+      ctx.bezierCurveTo(-r * 0.2, r * 0.3, r * 0.3, -r * 0.4, r, r * 0.25);
+      ctx.moveTo(-r * 0.4, r);
+      ctx.bezierCurveTo(0, r * 0.2, r * 0.4, r * 0.5, r, -r * 0.3);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.restore();
+
+      ctx.strokeStyle = 'rgba(255,252,245,0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 1.5, Math.PI * 0.8, Math.PI * 1.8);
+      ctx.stroke();
+      ctx.strokeStyle = style === 'watercolor' ? '#3C322A' : 'rgba(85,74,62,0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      setShadow(ctx, 4, 1, 2, 0.2);
+      ctx.fillStyle = '#FAF8F4';
+      ctx.beginPath();
+      ctx.arc(-6, -4, r * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+      noShadow(ctx);
+      ctx.fillStyle = '#D4B082';
+      ctx.beginPath();
+      ctx.arc(9, 7, r * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
     case 'tv_console': {
       if (withShadow) setShadow(ctx, 12, 4, 7, 0.24);
       ctx.fillStyle = getFurnitureWoodPattern(ctx, col) || col;
@@ -991,6 +1104,115 @@ export function drawFurnitureLocal(
       }
       break;
     }
+
+    case 'plant_olive': {
+      const r = Math.min(w, h) / 2;
+      if (withShadow) setShadow(ctx, 11, 4, 6, 0.26);
+      ctx.fillStyle = '#DFD5C7';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.46, 0, Math.PI * 2);
+      ctx.fill();
+      noShadow(ctx);
+      ctx.fillStyle = '#5C4B3B';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2 + (i % 2) * 0.14;
+        const dist = r * (0.48 + (i % 3) * 0.14);
+        ctx.save();
+        ctx.rotate(a);
+        ctx.strokeStyle = '#6D5B47';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(dist, 0);
+        ctx.stroke();
+        ctx.fillStyle = i % 2 === 0 ? col : shade;
+        ctx.beginPath();
+        ctx.ellipse(dist * 0.72, -3, r * 0.24, r * 0.08, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(dist * 0.85, 3, r * 0.22, r * 0.08, 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      break;
+    }
+
+    case 'plant_palm': {
+      const r = Math.min(w, h) / 2;
+      if (withShadow) setShadow(ctx, 12, 5, 6, 0.28);
+      ctx.fillStyle = '#C9A882';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+      noShadow(ctx);
+      ctx.fillStyle = '#544333';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 + 0.15;
+        ctx.save();
+        ctx.rotate(a);
+        const lg = ctx.createLinearGradient(0, 0, r, 0);
+        lg.addColorStop(0, shade);
+        lg.addColorStop(1, i % 2 === 0 ? '#87B57E' : col);
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.12, 0);
+        ctx.quadraticCurveTo(r * 0.55, -r * 0.18, r * 0.98, 0);
+        ctx.quadraticCurveTo(r * 0.55, r * 0.18, r * 0.12, 0);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(34,58,30,0.35)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.12, 0);
+        ctx.lineTo(r * 0.92, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+      break;
+    }
+
+    case 'plant_cactus': {
+      const r = Math.min(w, h) / 2;
+      if (withShadow) setShadow(ctx, 10, 4, 5, 0.26);
+      ctx.fillStyle = '#C78A68';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+      noShadow(ctx);
+      ctx.fillStyle = '#E5D8C5';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      const ribs = 8;
+      for (let i = 0; i < ribs * 2; i++) {
+        const a = (i / (ribs * 2)) * Math.PI * 2;
+        const rad = i % 2 === 0 ? r * 0.52 : r * 0.34;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = shade;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#EAE0B8';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
   }
 
   ctx.restore();
@@ -1009,19 +1231,22 @@ export function drawCurvedCabinet(
   ctx.save();
   setShadow(ctx, 12, 4, 6, 0.24);
 
-  // Build rounded polyline stroke path with exact depth & cornerRadius!
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
+  ctx.lineJoin = cab.cornerRadius > 0 ? 'round' : 'miter';
+  ctx.lineCap = 'butt';
   ctx.beginPath();
   ctx.moveTo(cab.points[0].x, cab.points[0].y);
   for (let i = 1; i < cab.points.length - 1; i++) {
-    ctx.arcTo(
-      cab.points[i].x,
-      cab.points[i].y,
-      cab.points[i + 1].x,
-      cab.points[i + 1].y,
-      cab.cornerRadius
-    );
+    if (cab.cornerRadius > 0) {
+      ctx.arcTo(
+        cab.points[i].x,
+        cab.points[i].y,
+        cab.points[i + 1].x,
+        cab.points[i + 1].y,
+        cab.cornerRadius
+      );
+    } else {
+      ctx.lineTo(cab.points[i].x, cab.points[i].y);
+    }
   }
   const last = cab.points[cab.points.length - 1];
   ctx.lineTo(last.x, last.y);

@@ -22,7 +22,7 @@ export interface FurnitureCatalogItem {
   defaultColor: string;
   defaultShade: string;
   zLayer: ZLayer;
-  paletteKind: 'fabric' | 'wood' | 'appliance';
+  paletteKind: 'fabric' | 'wood' | 'stone' | 'appliance';
   sizePresets: SizePreset[];
 }
 
@@ -52,6 +52,15 @@ export const WOOD_SWATCHES = [
   { name: '溫潤胡桃', color: '#9D734E', shade: '#735032' },
   { name: '莫蘭迪灰', color: '#B8B2A9', shade: '#8F8980' },
   { name: '炭黑木紋', color: '#4E4B48', shade: '#33302E' },
+];
+
+export const STONE_SWATCHES = [
+  { name: '雪白卡拉拉', color: '#F3F1ED', shade: '#CFCBC3' },
+  { name: '暖色洞石', color: '#E6DDD0', shade: '#C0B4A2' },
+  { name: '雲霧灰石', color: '#C9C7C2', shade: '#99968F' },
+  { name: '翡翠綠紋石', color: '#8FA395', shade: '#647A6B' },
+  { name: '奶油米石', color: '#ECE3D5', shade: '#C5B8A3' },
+  { name: '黑金奢石', color: '#454341', shade: '#8C7A5B' },
 ];
 
 export const APPLIANCE_SWATCHES = [
@@ -185,7 +194,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   },
   {
     type: 'coffee_table',
-    label: '茶几 / 桌',
+    label: '原木茶几',
     category: 'living',
     defaultWidth: 112,
     defaultDepth: 64,
@@ -198,6 +207,40 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: '精巧 90×55', width: 90, depth: 55 },
       { label: '標準 112×64', width: 112, depth: 64 },
       { label: '大茶几 130×72', width: 130, depth: 72 },
+    ],
+  },
+  {
+    type: 'coffee_table_stone_rect',
+    label: '石材方茶几',
+    category: 'living',
+    defaultWidth: 120,
+    defaultDepth: 68,
+    height3d: 18,
+    defaultColor: '#F3F1ED',
+    defaultShade: '#CFCBC3',
+    zLayer: 'table',
+    paletteKind: 'stone',
+    sizePresets: [
+      { label: '方几 90×90', width: 90, depth: 90 },
+      { label: '長方 120×68', width: 120, depth: 68 },
+      { label: '大石几 140×75', width: 140, depth: 75 },
+    ],
+  },
+  {
+    type: 'coffee_table_stone_round',
+    label: '石材圓茶几',
+    category: 'living',
+    defaultWidth: 85,
+    defaultDepth: 85,
+    height3d: 18,
+    defaultColor: '#E6DDD0',
+    defaultShade: '#C0B4A2',
+    zLayer: 'table',
+    paletteKind: 'stone',
+    sizePresets: [
+      { label: '小圓 Ø65', width: 65, depth: 65 },
+      { label: '標準 Ø85', width: 85, depth: 85 },
+      { label: '大圓 Ø105', width: 105, depth: 105 },
     ],
   },
   // 臥室書房
@@ -438,6 +481,56 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: '中盆 Ø48', width: 48, depth: 48 },
       { label: '標準 Ø58', width: 58, depth: 58 },
       { label: '大盆 Ø72', width: 72, depth: 72 },
+    ],
+  },
+  {
+    type: 'plant_olive',
+    label: '北歐橄欖樹',
+    category: 'decor',
+    defaultWidth: 62,
+    defaultDepth: 62,
+    height3d: 58,
+    defaultColor: '#8AA084',
+    defaultShade: '#62785E',
+    zLayer: 'decor',
+    paletteKind: 'fabric',
+    sizePresets: [
+      { label: '中盆 Ø50', width: 50, depth: 50 },
+      { label: '落地 Ø62', width: 62, depth: 62 },
+      { label: '大型 Ø78', width: 78, depth: 78 },
+    ],
+  },
+  {
+    type: 'plant_palm',
+    label: '散尾葵大植栽',
+    category: 'decor',
+    defaultWidth: 68,
+    defaultDepth: 68,
+    height3d: 52,
+    defaultColor: '#6C9A63',
+    defaultShade: '#4B7444',
+    zLayer: 'decor',
+    paletteKind: 'fabric',
+    sizePresets: [
+      { label: '標準 Ø68', width: 68, depth: 68 },
+      { label: '大器 Ø84', width: 84, depth: 84 },
+    ],
+  },
+  {
+    type: 'plant_cactus',
+    label: '詫寂仙人掌',
+    category: 'decor',
+    defaultWidth: 42,
+    defaultDepth: 42,
+    height3d: 42,
+    defaultColor: '#68896B',
+    defaultShade: '#49684C',
+    zLayer: 'decor',
+    paletteKind: 'fabric',
+    sizePresets: [
+      { label: '小盆 Ø36', width: 36, depth: 36 },
+      { label: '標準 Ø42', width: 42, depth: 42 },
+      { label: '大盆 Ø54', width: 54, depth: 54 },
     ],
   },
 ];
