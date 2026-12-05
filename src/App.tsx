@@ -3031,6 +3031,89 @@ export default function App() {
       const dxW = Math.round((dxScreen / scale) * 2) / 2;
       const dyW = Math.round((dyScreen / scale) * 2) / 2;
       const ow = dr.origWin;
+
+      // Auto-snap window endpoints (left/right or top/bottom) to adjacent wall edges, columns & OSNAP points!
+      const snapWindowEndpoint = (rawCoord: number): number => {
+        const SNAP_DIST = 14;
+        const winMidOrtho = ow.horiz ? ow.y1 + ow.t / 2 : ow.x1 + ow.t / 2;
+        let bestDist = SNAP_DIST;
+        let bestCoord: number | null = null;
+        let guideFrom = winMidOrtho - 50;
+        let guideTo = winMidOrtho + 50;
+
+        for (const w of unit.walls) {
+          if (ow.horiz) {
+            // Check walls overlapping or near the window's horizontal band (both collinear walls & perpendicular walls/columns)
+            if (w.y + w.h >= ow.y1 - 30 && w.y <= ow.y1 + ow.t + 30) {
+              const edges = [w.x, w.x + w.w];
+              for (const ex of edges) {
+                const dist = Math.abs(rawCoord - ex);
+                if (dist < bestDist) {
+                  bestDist = dist;
+                  bestCoord = ex;
+                  guideFrom = Math.min(ow.y1, w.y) - 18;
+                  guideTo = Math.max(ow.y1 + ow.t, w.y + w.h) + 18;
+                }
+              }
+            }
+          } else {
+            if (w.x + w.w >= ow.x1 - 30 && w.x <= ow.x1 + ow.t + 30) {
+              const edges = [w.y, w.y + w.h];
+              for (const ey of edges) {
+                const dist = Math.abs(rawCoord - ey);
+                if (dist < bestDist) {
+                  bestDist = dist;
+                  bestCoord = ey;
+                  guideFrom = Math.min(ow.x1, w.x) - 18;
+                  guideTo = Math.max(ow.x1 + ow.t, w.x + w.w) + 18;
+                }
+              }
+            }
+          }
+        }
+
+        // Also check vector/CAD OSNAP points
+        const probePt = ow.horiz
+          ? { x: rawCoord, y: winMidOrtho }
+          : { x: winMidOrtho, y: rawCoord };
+        const os = findOsnapPoint(probePt, false);
+        if (os) {
+          const osCoord = ow.horiz ? os.x : os.y;
+          const dist = Math.abs(rawCoord - osCoord);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestCoord = osCoord;
+          }
+        }
+
+        if (bestCoord !== null) {
+          setSnapGuides([
+            {
+              axis: ow.horiz ? 'x' : 'y',
+              pos: bestCoord,
+              from: guideFrom,
+              to: guideTo,
+            },
+          ]);
+          setOsnapPoint(
+            ow.horiz
+              ? { x: bestCoord, y: winMidOrtho }
+              : { x: winMidOrtho, y: bestCoord }
+          );
+          return Math.round(bestCoord * 2) / 2;
+        }
+        setSnapGuides([]);
+        setOsnapPoint(null);
+        return Math.round(rawCoord);
+      };
+
+      const nextCoord =
+        dr.kind === 'window_start'
+          ? snapWindowEndpoint(ow.horiz ? ow.x1 + dxW : ow.y1 + dyW)
+          : dr.kind === 'window_end'
+            ? snapWindowEndpoint(ow.horiz ? ow.x2 + dxW : ow.y2 + dyW)
+            : 0;
+
       updateCurrentUnit((u) => ({
         ...u,
         windows: u.windows.map((win) => {
@@ -3046,12 +3129,12 @@ export default function App() {
           }
           if (dr.kind === 'window_start') {
             return ow.horiz
-              ? { ...win, x1: Math.min(ow.x2 - 20, Math.round(ow.x1 + dxW)) }
-              : { ...win, y1: Math.min(ow.y2 - 20, Math.round(ow.y1 + dyW)) };
+              ? { ...win, x1: Math.min(ow.x2 - 20, nextCoord) }
+              : { ...win, y1: Math.min(ow.y2 - 20, nextCoord) };
           }
           return ow.horiz
-            ? { ...win, x2: Math.max(ow.x1 + 20, Math.round(ow.x2 + dxW)) }
-            : { ...win, y2: Math.max(ow.y1 + 20, Math.round(ow.y2 + dyW)) };
+            ? { ...win, x2: Math.max(ow.x1 + 20, nextCoord) }
+            : { ...win, y2: Math.max(ow.y1 + 20, nextCoord) };
         }),
       }));
       return;
