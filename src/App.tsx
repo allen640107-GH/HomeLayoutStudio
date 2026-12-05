@@ -3107,6 +3107,134 @@ export default function App() {
         return Math.round(rawCoord);
       };
 
+      let movedWin: { x1: number; y1: number; x2: number; y2: number } | null = null;
+      if (dr.kind === 'window') {
+        let nx1 = Math.round(ow.x1 + dxW);
+        let ny1 = Math.round(ow.y1 + dyW);
+        let nx2 = Math.round(ow.x2 + dxW);
+        let ny2 = Math.round(ow.y2 + dyW);
+        const guides: SnapGuide[] = [];
+        let snapPt: Point | null = null;
+
+        if (ow.horiz) {
+          const winMidX = (nx1 + nx2) / 2;
+          const winMidY = ny1 + ow.t / 2;
+          let bestCenterDistY = 14;
+          let snapY: number | null = null;
+          let snapYFrom = nx1 - 24;
+          let snapYTo = nx2 + 24;
+
+          let bestMidDistX = 12;
+          let snapMidX: number | null = null;
+          let snapXFrom = ny1 - 24;
+          let snapXTo = ny1 + ow.t + 24;
+
+          for (const w of unit.walls) {
+            const wMidX = w.x + w.w / 2;
+            const wMidY = w.y + w.h / 2;
+            // 1. Lock window centerline Y to nearby horizontal wall centerline Y
+            if (nx2 >= w.x - 40 && nx1 <= w.x + w.w + 40) {
+              const distY = Math.abs(winMidY - wMidY);
+              if (distY < bestCenterDistY) {
+                bestCenterDistY = distY;
+                snapY = wMidY;
+                snapYFrom = Math.min(nx1, w.x) - 18;
+                snapYTo = Math.max(nx2, w.x + w.w) + 18;
+              }
+            }
+            // 2. Lock window midpoint X to nearby wall midpoint X
+            if (w.y + w.h >= ny1 - 36 && w.y <= ny1 + ow.t + 36) {
+              const distX = Math.abs(winMidX - wMidX);
+              if (distX < bestMidDistX) {
+                bestMidDistX = distX;
+                snapMidX = wMidX;
+                snapXFrom = Math.min(ny1, w.y) - 18;
+                snapXTo = Math.max(ny1 + ow.t, w.y + w.h) + 18;
+              }
+            }
+          }
+
+          if (snapY !== null) {
+            const dySnap = Math.round((snapY - winMidY) * 2) / 2;
+            ny1 = Math.round((ny1 + dySnap) * 2) / 2;
+            ny2 = ny1;
+            guides.push({ axis: 'y', pos: snapY, from: snapYFrom, to: snapYTo });
+          }
+          if (snapMidX !== null) {
+            const dxSnap = Math.round((snapMidX - winMidX) * 2) / 2;
+            nx1 = Math.round((nx1 + dxSnap) * 2) / 2;
+            nx2 = Math.round((nx2 + dxSnap) * 2) / 2;
+            guides.push({ axis: 'x', pos: snapMidX, from: snapXFrom, to: snapXTo });
+          }
+          if (snapY !== null || snapMidX !== null) {
+            snapPt = {
+              x: snapMidX ?? (nx1 + nx2) / 2,
+              y: snapY ?? ny1 + ow.t / 2,
+            };
+          }
+        } else {
+          const winMidX = nx1 + ow.t / 2;
+          const winMidY = (ny1 + ny2) / 2;
+          let bestCenterDistX = 14;
+          let snapX: number | null = null;
+          let snapXFrom = ny1 - 24;
+          let snapXTo = ny2 + 24;
+
+          let bestMidDistY = 12;
+          let snapMidY: number | null = null;
+          let snapYFrom = nx1 - 24;
+          let snapYTo = nx1 + ow.t + 24;
+
+          for (const w of unit.walls) {
+            const wMidX = w.x + w.w / 2;
+            const wMidY = w.y + w.h / 2;
+            // 1. Lock window centerline X to nearby vertical wall centerline X
+            if (ny2 >= w.y - 40 && ny1 <= w.y + w.h + 40) {
+              const distX = Math.abs(winMidX - wMidX);
+              if (distX < bestCenterDistX) {
+                bestCenterDistX = distX;
+                snapX = wMidX;
+                snapXFrom = Math.min(ny1, w.y) - 18;
+                snapXTo = Math.max(ny2, w.y + w.h) + 18;
+              }
+            }
+            // 2. Lock window midpoint Y to nearby wall midpoint Y
+            if (w.x + w.w >= nx1 - 36 && w.x <= nx1 + ow.t + 36) {
+              const distY = Math.abs(winMidY - wMidY);
+              if (distY < bestMidDistY) {
+                bestMidDistY = distY;
+                snapMidY = wMidY;
+                snapYFrom = Math.min(nx1, w.x) - 18;
+                snapYTo = Math.max(nx1 + ow.t, w.x + w.w) + 18;
+              }
+            }
+          }
+
+          if (snapX !== null) {
+            const dxSnap = Math.round((snapX - winMidX) * 2) / 2;
+            nx1 = Math.round((nx1 + dxSnap) * 2) / 2;
+            nx2 = nx1;
+            guides.push({ axis: 'x', pos: snapX, from: snapXFrom, to: snapXTo });
+          }
+          if (snapMidY !== null) {
+            const dySnap = Math.round((snapMidY - winMidY) * 2) / 2;
+            ny1 = Math.round((ny1 + dySnap) * 2) / 2;
+            ny2 = Math.round((ny2 + dySnap) * 2) / 2;
+            guides.push({ axis: 'y', pos: snapMidY, from: snapYFrom, to: snapYTo });
+          }
+          if (snapX !== null || snapMidY !== null) {
+            snapPt = {
+              x: snapX ?? nx1 + ow.t / 2,
+              y: snapMidY ?? (ny1 + ny2) / 2,
+            };
+          }
+        }
+
+        setSnapGuides(guides);
+        setOsnapPoint(snapPt);
+        movedWin = { x1: nx1, y1: ny1, x2: nx2, y2: ny2 };
+      }
+
       const nextCoord =
         dr.kind === 'window_start'
           ? snapWindowEndpoint(ow.horiz ? ow.x1 + dxW : ow.y1 + dyW)
@@ -3118,13 +3246,10 @@ export default function App() {
         ...u,
         windows: u.windows.map((win) => {
           if (win.id !== dr.itemId) return win;
-          if (dr.kind === 'window') {
+          if (dr.kind === 'window' && movedWin) {
             return {
               ...win,
-              x1: Math.round(ow.x1 + dxW),
-              y1: Math.round(ow.y1 + dyW),
-              x2: Math.round(ow.x2 + dxW),
-              y2: Math.round(ow.y2 + dyW),
+              ...movedWin,
             };
           }
           if (dr.kind === 'window_start') {
