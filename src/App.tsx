@@ -256,6 +256,7 @@ export default function App() {
   const [isoQuarter, setIsoQuarter] = useState<number>(0);
   const [floorMat, setFloorMat] = useState<FloorMaterial>('oak');
   const [tileMat, setTileMat] = useState<TileMaterial>('marble');
+  const [floorGridSize, setFloorGridSize] = useState<TileGridSize>(90);
   const [tileGridSize, setTileGridSize] = useState<TileGridSize>(60);
   const [roomMaterials, setRoomMaterials] = useState<Record<string, SurfaceMaterial>>({});
   const [customPatches, setCustomPatches] = useState<CustomFloorPatch[]>([]);
@@ -602,6 +603,7 @@ export default function App() {
         units,
         floorMat,
         tileMat,
+        floorGridSize,
         tileGridSize,
         roomMaterials,
         customPatches,
@@ -668,6 +670,7 @@ export default function App() {
       setProjectName(parsed.projectName || fallbackName || '未命名專案');
       setFloorMat(parsed.floorMat || 'oak');
       setTileMat(parsed.tileMat || 'marble');
+      setFloorGridSize(parsed.floorGridSize || parsed.tileGridSize || 90);
       setTileGridSize(parsed.tileGridSize || 60);
       setRoomMaterials(parsed.roomMaterials || {});
       setCustomPatches(parsed.customPatches || []);
@@ -1052,6 +1055,7 @@ export default function App() {
         unit,
         floorMat,
         tileMat,
+        floorGridSize,
         tileGridSize,
         roomMaterials,
         customPatches,
@@ -1077,6 +1081,7 @@ export default function App() {
         style,
         floorMat,
         tileMat,
+        floorGridSize,
         tileGridSize,
         roomMaterials,
         customPatches,
@@ -1121,6 +1126,7 @@ export default function App() {
     unit,
     floorMat,
     tileMat,
+    floorGridSize,
     tileGridSize,
     roomMaterials,
     customPatches,
@@ -3003,10 +3009,9 @@ export default function App() {
         const ry = Math.round(dp.y);
         const rw = Math.round(dp.w);
         const rh = Math.round(dp.h);
-        const isTileZone = TILE_MATERIALS.some((t) => t.id === activeZoneMat);
         const newPatch: CustomFloorPatch = {
           id: uid('patch'),
-          label: '自訂地板區塊',
+          label: '獨立分區地坪',
           x: rx,
           y: ry,
           w: rw,
@@ -3018,7 +3023,7 @@ export default function App() {
             { x: rx, y: ry + rh },
           ],
           material: activeZoneMat,
-          zoneKind: isTileZone ? 'tile' : 'floor',
+          zoneKind: 'independent',
           locked: false,
         };
         setCustomPatches((prev) => [...prev, newPatch]);
@@ -3122,6 +3127,7 @@ export default function App() {
     isoQuarter,
     floorMat,
     tileMat,
+    floorGridSize,
     tileGridSize,
     roomMaterials,
     customPatches,
@@ -3303,16 +3309,20 @@ export default function App() {
     );
   };
 
-  // 全室主地坪材質連動：更改全局主地坪時，自動同步並覆蓋所有主地坪圖塊（含曾單獨改色者）
+  // 全室主地坪材質連動：僅同步標記為「主地坪 (floor)」的圖塊，絕不影響「獨立分區 (independent)」與「廚衛 (tile)」！
   const handleGlobalFloorMatChange = (nextMat: FloorMaterial) => {
     setFloorMat(nextMat);
     setIsDirty(true);
     setCustomPatches((prev) =>
-      prev.map((cp) =>
-        cp.zoneKind === 'tile' ? cp : { ...cp, material: nextMat }
-      )
+      prev.map((cp) => {
+        const role =
+          cp.zoneKind ||
+          (cp.label.includes('獨立') || cp.label.includes('自訂')
+            ? 'independent'
+            : 'floor');
+        return role === 'floor' ? { ...cp, material: nextMat } : cp;
+      })
     );
-    // 同步清除內建主房間的單獨覆蓋，確保全室一致連動
     setRoomMaterials((prev) => {
       const next = { ...prev };
       unit.roomZones.forEach((rz) => {
@@ -3326,7 +3336,7 @@ export default function App() {
     });
   };
 
-  // 全室廚衛／陽台磁磚連動：更改全局磁磚時，自動同步並覆蓋所有磁磚區地坪圖塊
+  // 全室廚衛／陽台磁磚連動：僅同步標記為「廚衛 (tile)」的圖塊，不影響獨立分區與主地坪
   const handleGlobalTileMatChange = (nextTile: TileMaterial) => {
     setTileMat(nextTile);
     setIsDirty(true);
@@ -3671,6 +3681,11 @@ export default function App() {
                   className="flex-1 text-left font-semibold text-[#2A241F] truncate cursor-pointer"
                   title="點選編輯節點範圍（若已鎖定將自動解鎖）"
                 >
+                  {cp.zoneKind === 'tile'
+                    ? '🚿 '
+                    : cp.zoneKind === 'independent'
+                      ? '✨ '
+                      : '🏠 '}
                   {cp.label} {idx + 1}
                 </button>
                 <button
@@ -4443,16 +4458,13 @@ export default function App() {
         <aside className="hidden lg:flex w-[166px] shrink-0 bg-[#FAF8F4] border-r border-[#DDD5C7] p-2.5 flex-col gap-2.5 overflow-y-auto studio-scroll">
           {renderToolPanelContent()}
 
-          {/* Whole-room Floor & Tile Material Controls (Desktop Left Dock, never in top bar!) */}
+          {/* Whole-room Floor & Tile Material Controls (Desktop Left Dock: Separate Main Floor Grid vs Kitchen/Bath Tile Grid!) */}
           <div className="h-px bg-[#E5DDD0] shrink-0" />
-          <div className="space-y-2 pb-2">
+          <div className="space-y-2.5 pb-2">
             <div className="text-[11px] font-bold text-[#85786A] px-1">
-              全室地坪與磁磚
+              全室主地坪
             </div>
-            <div className="space-y-1">
-              <label className="text-[10px] font-semibold text-[#7A6B5C] px-1">
-                主地坪材質
-              </label>
+            <div className="space-y-1.5">
               <select
                 value={floorMat}
                 onChange={(e) =>
@@ -4466,11 +4478,37 @@ export default function App() {
                   </option>
                 ))}
               </select>
+              <div className="space-y-1">
+                <label className="text-[10px] font-semibold text-[#7A6B5C] px-1">
+                  主地坪分割 (cm)
+                </label>
+                <div className="grid grid-cols-2 gap-1">
+                  {TILE_GRID_SIZES.map((g) => (
+                    <button
+                      key={`f-${g.size}`}
+                      onClick={() => {
+                        setFloorGridSize(g.size);
+                        setIsDirty(true);
+                      }}
+                      className={`py-1 px-1 rounded-lg border text-[10px] font-bold cursor-pointer transition ${
+                        floorGridSize === g.size
+                          ? 'bg-[#2A241F] text-white border-[#2A241F]'
+                          : 'bg-white border-[#DDD5C7] text-[#4A4036] hover:bg-[#F3EDE3]'
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-            <div className="space-y-1">
-              <label className="text-[10px] font-semibold text-[#7A6B5C] px-1">
-                廚衛／陽台磁磚
-              </label>
+
+            <div className="h-px bg-[#E5DDD0]" />
+
+            <div className="text-[11px] font-bold text-[#85786A] px-1">
+              廚衛／陽台磁磚
+            </div>
+            <div className="space-y-1.5">
               <select
                 value={tileMat}
                 onChange={(e) =>
@@ -4484,28 +4522,28 @@ export default function App() {
                   </option>
                 ))}
               </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-[10px] font-semibold text-[#7A6B5C] px-1">
-                磁磚分割尺寸 (cm)
-              </label>
-              <div className="grid grid-cols-2 gap-1">
-                {TILE_GRID_SIZES.map((g) => (
-                  <button
-                    key={g.size}
-                    onClick={() => {
-                      setTileGridSize(g.size);
-                      setIsDirty(true);
-                    }}
-                    className={`py-1 px-1 rounded-lg border text-[10px] font-bold cursor-pointer transition ${
-                      tileGridSize === g.size
-                        ? 'bg-[#2A241F] text-white border-[#2A241F]'
-                        : 'bg-white border-[#DDD5C7] text-[#4A4036] hover:bg-[#F3EDE3]'
-                    }`}
-                  >
-                    {g.label}
-                  </button>
-                ))}
+              <div className="space-y-1">
+                <label className="text-[10px] font-semibold text-[#7A6B5C] px-1">
+                  廚衛磚縫分割 (cm)
+                </label>
+                <div className="grid grid-cols-2 gap-1">
+                  {TILE_GRID_SIZES.map((g) => (
+                    <button
+                      key={`t-${g.size}`}
+                      onClick={() => {
+                        setTileGridSize(g.size);
+                        setIsDirty(true);
+                      }}
+                      className={`py-1 px-1 rounded-lg border text-[10px] font-bold cursor-pointer transition ${
+                        tileGridSize === g.size
+                          ? 'bg-[#2A241F] text-white border-[#2A241F]'
+                          : 'bg-white border-[#DDD5C7] text-[#4A4036] hover:bg-[#F3EDE3]'
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
@@ -5274,6 +5312,30 @@ export default function App() {
                 <span className="text-[10px] text-[#7D6E5E] hidden sm:inline">
                   (拖曳白點調範圍・點綠＋加節點)
                 </span>
+                <div className="inline-flex p-0.5 rounded-lg bg-[#EFEAE0] border border-[#DFD6C7]" title="設定此地坪是否跟隨全局材質連動">
+                  {(
+                    [
+                      { id: 'floor', label: '🏠 主地坪' },
+                      { id: 'tile', label: '🚿 廚衛' },
+                      { id: 'independent', label: '✨ 獨立' },
+                    ] as const
+                  ).map((r) => {
+                    const curRole = selectedPatch.zoneKind || 'floor';
+                    return (
+                      <button
+                        key={r.id}
+                        onClick={() => updateSelectedPatch({ zoneKind: r.id })}
+                        className={`px-1.5 py-0.5 rounded-md text-[10px] cursor-pointer transition ${
+                          curRole === r.id
+                            ? 'bg-[#2A241F] text-white font-bold'
+                            : 'text-[#5B5045] hover:bg-white/70'
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    );
+                  })}
+                </div>
                 <select
                   value={selectedPatch.material}
                   onChange={(e) =>
@@ -5841,10 +5903,10 @@ export default function App() {
                         ))}
                       </select>
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label className="block font-bold text-[#6E5B47] mb-1">
-                          全室地坪材質
+                          全室主地坪
                         </label>
                         <select
                           value={floorMat}
@@ -5862,12 +5924,12 @@ export default function App() {
                       </div>
                       <div>
                         <label className="block font-bold text-[#6E5B47] mb-1">
-                          磚縫分割尺寸
+                          主地坪分割
                         </label>
                         <select
-                          value={tileGridSize}
+                          value={floorGridSize}
                           onChange={(e) => {
-                            setTileGridSize(Number(e.target.value) as TileGridSize);
+                            setFloorGridSize(Number(e.target.value) as TileGridSize);
                             setIsDirty(true);
                           }}
                           className="w-full bg-white border border-[#D8CEBE] rounded-xl px-2 py-2 font-semibold"
@@ -5893,6 +5955,25 @@ export default function App() {
                           {TILE_MATERIALS.map((m) => (
                             <option key={m.id} value={m.id}>
                               {m.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-bold text-[#6E5B47] mb-1">
+                          廚衛磚縫分割
+                        </label>
+                        <select
+                          value={tileGridSize}
+                          onChange={(e) => {
+                            setTileGridSize(Number(e.target.value) as TileGridSize);
+                            setIsDirty(true);
+                          }}
+                          className="w-full bg-white border border-[#D8CEBE] rounded-xl px-2 py-2 font-semibold"
+                        >
+                          {TILE_GRID_SIZES.map((g) => (
+                            <option key={g.size} value={g.size}>
+                              {g.label}
                             </option>
                           ))}
                         </select>

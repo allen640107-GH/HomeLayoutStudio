@@ -35,8 +35,8 @@ export interface CustomFloorPatch {
   /** 可自由編輯的多邊形頂點（支援拖曳節點與線段上新增節點）；若無則自動以 x,y,w,h 四角點取代 */
   points?: Point[];
   material: SurfaceMaterial;
-  /** 區分主地坪（跟隨全室主地坪連動）或廚衛磁磚區（跟隨廚衛磁磚連動） */
-  zoneKind?: 'floor' | 'tile';
+  /** 區分連動身分：floor=跟隨全室主地坪、tile=跟隨廚衛磁磚、independent=獨立分區不受全局影響 */
+  zoneKind?: 'floor' | 'tile' | 'independent';
   /** 鎖定後滑鼠點擊穿透，避免編輯家具時誤點地坪 */
   locked?: boolean;
 }
@@ -339,6 +339,7 @@ export interface AtelierProjectFile {
   units?: UnitPreset[];
   floorMat: FloorMaterial;
   tileMat: TileMaterial;
+  floorGridSize?: TileGridSize;
   tileGridSize?: TileGridSize;
   roomMaterials: Record<string, SurfaceMaterial>;
   customPatches: CustomFloorPatch[];

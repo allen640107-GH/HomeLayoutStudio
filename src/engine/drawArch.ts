@@ -684,6 +684,7 @@ export interface Render2DParams {
   style: RenderStyle;
   floorMat: FloorMaterial;
   tileMat: TileMaterial;
+  floorGridSize?: TileGridSize;
   tileGridSize?: TileGridSize;
   roomMaterials: Record<string, SurfaceMaterial>;
   customPatches: CustomFloorPatch[];
@@ -752,6 +753,7 @@ export function render2DScene(p: Render2DParams) {
     style,
     floorMat,
     tileMat,
+    floorGridSize = 90,
     tileGridSize = 60,
     roomMaterials,
     customPatches,
@@ -814,7 +816,7 @@ export function render2DScene(p: Render2DParams) {
   ctx.translate(ox, oy);
   ctx.scale(scale, scale);
 
-  const woodCanvas = getFloorTextureCanvas(floorMat, style, tileGridSize);
+  const woodCanvas = getFloorTextureCanvas(floorMat, style, floorGridSize);
   const tileCanvas = getTileTextureCanvas(tileMat, style, tileGridSize);
   const woodPat = ctx.createPattern(woodCanvas, 'repeat')!;
 
@@ -860,24 +862,32 @@ export function render2DScene(p: Render2DParams) {
       );
     }
 
-    // Per-room individual floor/tile/stone materials!
+    // Per-room individual floor/tile/stone materials (Main rooms use floorGridSize; Kitchen/Bath use tileGridSize!)
     unit.roomZones.forEach((rz) => {
       const overrideMat = roomMaterials[rz.id];
-      const mat: SurfaceMaterial =
-        overrideMat ||
-        (rz.defaultMaterial === 'marble' ||
+      const isTileRoom =
+        rz.defaultMaterial === 'marble' ||
         rz.defaultMaterial === 'slate' ||
-        rz.defaultMaterial === 'travertine'
-          ? tileMat
-          : floorMat);
-      const tex = getSurfaceTextureCanvas(mat, style, tileGridSize);
+        rz.defaultMaterial === 'travertine';
+      const mat: SurfaceMaterial =
+        overrideMat || (isTileRoom ? tileMat : floorMat);
+      const tex = getSurfaceTextureCanvas(
+        mat,
+        style,
+        isTileRoom ? tileGridSize : floorGridSize
+      );
       ctx.fillStyle = ctx.createPattern(tex, 'repeat')!;
       ctx.fillRect(rz.x, rz.y, rz.w, rz.h);
     });
 
     // User-drawn / magic-wand floor material patches (ALWAYS bottom Z-layer, under all other items!)
     customPatches.forEach((patch) =>
-      drawFloorPatchPolygon(ctx, patch, style, tileGridSize)
+      drawFloorPatchPolygon(
+        ctx,
+        patch,
+        style,
+        patch.zoneKind === 'tile' ? tileGridSize : floorGridSize
+      )
     );
 
     if (draftPatch) {
@@ -938,7 +948,12 @@ export function render2DScene(p: Render2DParams) {
 
       // User-drawn / magic-wand polygon floor patches (ALWAYS strictly below ink, walls, rugs & furniture!)
       customPatches.forEach((patch) =>
-        drawFloorPatchPolygon(ctx, patch, style, tileGridSize)
+        drawFloorPatchPolygon(
+          ctx,
+          patch,
+          style,
+          patch.zoneKind === 'tile' ? tileGridSize : floorGridSize
+        )
       );
 
       // 2. Transparent Extracted Ink Line Layer above floor materials!
@@ -956,7 +971,12 @@ export function render2DScene(p: Render2DParams) {
     } else if (vectorUnderlay || unit.walls.length > 0 || customPatches.length > 0) {
       // CAD (.dxf) / Vector PDF / Manual Wall Workspace: pure white canvas + bottom-layer floor patches + crisp vector underlay!
       customPatches.forEach((patch) =>
-        drawFloorPatchPolygon(ctx, patch, style, tileGridSize)
+        drawFloorPatchPolygon(
+          ctx,
+          patch,
+          style,
+          patch.zoneKind === 'tile' ? tileGridSize : floorGridSize
+        )
       );
 
       if (vectorUnderlay && vectorUnderlay.visible && vectorUnderlay.opacity > 0.01) {
@@ -1499,6 +1519,7 @@ export function renderIsoScene(params: {
   unit: UnitPreset;
   floorMat: FloorMaterial;
   tileMat: TileMaterial;
+  floorGridSize?: TileGridSize;
   tileGridSize?: TileGridSize;
   roomMaterials: Record<string, SurfaceMaterial>;
   customPatches: CustomFloorPatch[];
@@ -1515,6 +1536,7 @@ export function renderIsoScene(params: {
     unit,
     floorMat,
     tileMat,
+    floorGridSize = 90,
     tileGridSize = 60,
     roomMaterials,
     customPatches,
@@ -1631,7 +1653,7 @@ export function renderIsoScene(params: {
     ctx.restore();
   }
 
-  const woodTex = getFloorTextureCanvas(floorMat, 'studio3d', tileGridSize);
+  const woodTex = getFloorTextureCanvas(floorMat, 'studio3d', floorGridSize);
 
   // 1. Floor slab with projected wood + tile + rugs!
   const rugs = furniture.filter((f) => f.zLayer === 'rug');
@@ -1650,19 +1672,26 @@ export function renderIsoScene(params: {
       unit.roomZones.forEach((rz) => {
         if (rz.y < unit.interior.y) return;
         const overrideMat = roomMaterials[rz.id];
-        const mat: SurfaceMaterial =
-          overrideMat ||
-          (rz.defaultMaterial === 'marble' ||
+        const isTileRoom =
+          rz.defaultMaterial === 'marble' ||
           rz.defaultMaterial === 'slate' ||
-          rz.defaultMaterial === 'travertine'
-            ? tileMat
-            : floorMat);
-        const tex = getSurfaceTextureCanvas(mat, 'studio3d', tileGridSize);
+          rz.defaultMaterial === 'travertine';
+        const mat: SurfaceMaterial =
+          overrideMat || (isTileRoom ? tileMat : floorMat);
+        const tex = getSurfaceTextureCanvas(
+          mat,
+          'studio3d',
+          isTileRoom ? tileGridSize : floorGridSize
+        );
         g.fillStyle = g.createPattern(tex, 'repeat')!;
         g.fillRect(rz.x - unit.interior.x, rz.y - unit.interior.y, rz.w, rz.h);
       });
       customPatches.forEach((patch) => {
-        const tex = getSurfaceTextureCanvas(patch.material, 'studio3d', tileGridSize);
+        const tex = getSurfaceTextureCanvas(
+          patch.material,
+          'studio3d',
+          patch.zoneKind === 'tile' ? tileGridSize : floorGridSize
+        );
         g.fillStyle = g.createPattern(tex, 'repeat')!;
         g.fillRect(
           patch.x - unit.interior.x,

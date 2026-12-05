@@ -50,6 +50,7 @@ export interface ExportSceneState {
   isoQuarter: number;
   floorMat: FloorMaterial;
   tileMat: TileMaterial;
+  floorGridSize?: TileGridSize;
   tileGridSize?: TileGridSize;
   roomMaterials: Record<string, SurfaceMaterial>;
   customPatches: CustomFloorPatch[];
@@ -91,6 +92,7 @@ function renderExportCanvas(
       unit: state.unit,
       floorMat: state.floorMat,
       tileMat: state.tileMat,
+      floorGridSize: state.floorGridSize,
       tileGridSize: state.tileGridSize,
       roomMaterials: state.roomMaterials,
       customPatches: state.customPatches,
@@ -110,6 +112,7 @@ function renderExportCanvas(
       style,
       floorMat: state.floorMat,
       tileMat: state.tileMat,
+      floorGridSize: state.floorGridSize,
       tileGridSize: state.tileGridSize,
       roomMaterials: state.roomMaterials,
       customPatches: state.customPatches,
