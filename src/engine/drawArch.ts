@@ -25,6 +25,7 @@ import {
   drawCurvedCabinet,
   drawDimensionBadge,
   drawFurnitureLocal,
+  getDiningChairLimits,
   noShadow,
   roundRect,
   setShadow,
@@ -1696,13 +1697,17 @@ export function renderIsoScene(params: {
           'studio3d',
           patch.zoneKind === 'tile' ? tileGridSize : floorGridSize
         );
+        const pts = getPatchPoints(patch);
+        g.save();
+        g.beginPath();
+        g.moveTo(pts[0].x - unit.interior.x, pts[0].y - unit.interior.y);
+        for (let i = 1; i < pts.length; i++) {
+          g.lineTo(pts[i].x - unit.interior.x, pts[i].y - unit.interior.y);
+        }
+        g.closePath();
         g.fillStyle = g.createPattern(tex, 'repeat')!;
-        g.fillRect(
-          patch.x - unit.interior.x,
-          patch.y - unit.interior.y,
-          patch.w,
-          patch.h
-        );
+        g.fill();
+        g.restore();
       });
       rugs.forEach((r) => {
         g.save();
@@ -1727,69 +1732,536 @@ export function renderIsoScene(params: {
     );
   }
 
-  type IsoBlock = {
-    x: number;
-    y: number;
-    w: number;
-    d: number;
-    h: number;
-    t: string;
-    l: string;
-    r: string;
-    topFn?: (g: CanvasRenderingContext2D, bw: number, bd: number) => void;
+  // --- LOW-POLY 2.5D GEOMETRY PRIMITIVES (Supports ANY rotation & all 4 isoQuarter views!) ---
+  const shadeHex = (hex: string, factor: number): string => {
+    const clean = hex.replace('#', '');
+    if (clean.length !== 6) return hex;
+    const r = Math.max(0, Math.min(255, Math.round(parseInt(clean.slice(0, 2), 16) * factor)));
+    const g = Math.max(0, Math.min(255, Math.round(parseInt(clean.slice(2, 4), 16) * factor)));
+    const b = Math.max(0, Math.min(255, Math.round(parseInt(clean.slice(4, 6), 16) * factor)));
+    return `rgb(${r},${g},${b})`;
   };
 
-  const furnBlocks: IsoBlock[] = furniture
-    .filter((f) => f.zLayer !== 'rug')
-    .map((f) => {
-      const isRot90 = Math.abs(Math.sin((f.rotation * Math.PI) / 180)) > 0.7;
-      const bw = isRot90 ? f.depth : f.width;
-      const bd = isRot90 ? f.width : f.depth;
-      return {
-        x: f.x - bw / 2,
-        y: f.y - bd / 2,
-        w: bw,
-        d: bd,
-        h: f.height3d || 24,
-        t: f.color,
-        l: f.shadeColor,
-        r: '#948370',
-        topFn: (g, boxW, boxD) => {
-          g.save();
-          g.translate(boxW / 2, boxD / 2);
-          g.rotate((f.rotation * Math.PI) / 180);
-          drawFurnitureLocal(g, f, 'studio3d', false);
-          g.restore();
-        },
-      };
+  const toWorldLocal = (
+    cx0: number,
+    cy0: number,
+    rotRad: number,
+    lx: number,
+    ly: number,
+    flipX = false,
+    flipY = false
+  ): [number, number] => {
+    const fx = flipX ? -lx : lx;
+    const fy = flipY ? -ly : ly;
+    const c = Math.cos(rotRad);
+    const sn = Math.sin(rotRad);
+    return [cx0 + fx * c - fy * sn, cy0 + fx * sn + fy * c];
+  };
+
+  /** Draw a rotated 3D Low-Poly box in local furniture coordinates [lx..lx+bw, ly..ly+bd, z0..z1] */
+  const drawLocalIsoBox = (
+    cx0: number,
+    cy0: number,
+    rotRad: number,
+    lx: number,
+    ly: number,
+    bw: number,
+    bd: number,
+    z0: number,
+    z1: number,
+    topCol: string,
+    leftCol: string,
+    rightCol: string,
+    flipX = false,
+    flipY = false
+  ) => {
+    const cornersLocal: [number, number][] = [
+      [lx, ly],
+      [lx + bw, ly],
+      [lx + bw, ly + bd],
+      [lx, ly + bd],
+    ];
+    const wPts = cornersLocal.map(([px, py]) =>
+      toWorldLocal(cx0, cy0, rotRad, px, py, flipX, flipY)
+    );
+    const bot = wPts.map(([wx, wy]) => iso(wx, wy, z0));
+    const top = wPts.map(([wx, wy]) => iso(wx, wy, z1));
+
+    // Draw the 2 front-facing side faces (highest average screen Y)
+    const faces = [0, 1, 2, 3].map((i) => {
+      const ni = (i + 1) % 4;
+      const avgY = (bot[i][1] + bot[ni][1]) / 2;
+      const avgX = (bot[i][0] + bot[ni][0]) / 2;
+      return { i, ni, avgY, avgX };
+    });
+    faces.sort((a, b) => b.avgY - a.avgY);
+    const frontTwo = faces.slice(0, 2);
+    const centerScreenX = (bot[0][0] + bot[1][0] + bot[2][0] + bot[3][0]) / 4;
+
+    frontTwo.forEach((f) => {
+      ctx.beginPath();
+      ctx.moveTo(bot[f.i][0], bot[f.i][1]);
+      ctx.lineTo(bot[f.ni][0], bot[f.ni][1]);
+      ctx.lineTo(top[f.ni][0], top[f.ni][1]);
+      ctx.lineTo(top[f.i][0], top[f.i][1]);
+      ctx.closePath();
+      ctx.fillStyle = f.avgX <= centerScreenX ? leftCol : rightCol;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(42, 34, 26, 0.24)';
+      ctx.lineWidth = 0.75;
+      ctx.stroke();
     });
 
-  const allBlocks: IsoBlock[] = [
+    // Top face
+    ctx.beginPath();
+    ctx.moveTo(top[0][0], top[0][1]);
+    ctx.lineTo(top[1][0], top[1][1]);
+    ctx.lineTo(top[2][0], top[2][1]);
+    ctx.lineTo(top[3][0], top[3][1]);
+    ctx.closePath();
+    ctx.fillStyle = topCol;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(42, 34, 26, 0.22)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+  };
+
+  /** Draw a true faceted Low-Poly elliptical/circular 3D prism (for round/oval tables, lamps, pots, foliage!) */
+  const drawLocalIsoCylinder = (
+    cx0: number,
+    cy0: number,
+    rotRad: number,
+    offX: number,
+    offY: number,
+    rxBot: number,
+    ryBot: number,
+    rxTop: number,
+    ryTop: number,
+    z0: number,
+    z1: number,
+    topCol: string,
+    baseSideCol: string,
+    segs = 14
+  ) => {
+    const botPts: [number, number][] = [];
+    const topPts: [number, number][] = [];
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const [wbx, wby] = toWorldLocal(cx0, cy0, rotRad, offX + Math.cos(a) * rxBot, offY + Math.sin(a) * ryBot);
+      const [wtx, wty] = toWorldLocal(cx0, cy0, rotRad, offX + Math.cos(a) * rxTop, offY + Math.sin(a) * ryTop);
+      botPts.push(iso(wbx, wby, z0));
+      topPts.push(iso(wtx, wty, z1));
+    }
+
+    const centerScreenX = botPts.reduce((acc, p) => acc + p[0], 0) / segs;
+    const centerScreenY = botPts.reduce((acc, p) => acc + p[1], 0) / segs;
+
+    // Sort side facets back-to-front and render front-facing low-poly facets with directional shading
+    const facets = [];
+    for (let i = 0; i < segs; i++) {
+      const ni = (i + 1) % segs;
+      const midY = (botPts[i][1] + botPts[ni][1]) / 2;
+      const midX = (botPts[i][0] + botPts[ni][0]) / 2;
+      facets.push({ i, ni, midX, midY });
+    }
+    facets.sort((a, b) => a.midY - b.midY);
+
+    for (const f of facets) {
+      if (f.midY < centerScreenY - 1.5) continue; // back face culled
+      const lightFactor = f.midX <= centerScreenX ? 0.94 : 0.78;
+      ctx.beginPath();
+      ctx.moveTo(botPts[f.i][0], botPts[f.i][1]);
+      ctx.lineTo(botPts[f.ni][0], botPts[f.ni][1]);
+      ctx.lineTo(topPts[f.ni][0], topPts[f.ni][1]);
+      ctx.lineTo(topPts[f.i][0], topPts[f.i][1]);
+      ctx.closePath();
+      ctx.fillStyle = shadeHex(baseSideCol, lightFactor);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(42, 34, 26, 0.16)';
+      ctx.lineWidth = 0.65;
+      ctx.stroke();
+    }
+
+    // Top polygonal cap
+    ctx.beginPath();
+    ctx.moveTo(topPts[0][0], topPts[0][1]);
+    for (let i = 1; i < segs; i++) ctx.lineTo(topPts[i][0], topPts[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = topCol;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(42, 34, 26, 0.24)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+  };
+
+  /** Soft elliptical contact shadow projected on floor Z=0 */
+  const drawIsoGroundShadow = (
+    cx0: number,
+    cy0: number,
+    rotRad: number,
+    rx: number,
+    ry: number
+  ) => {
+    const segs = 12;
+    ctx.save();
+    ctx.beginPath();
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const [wx, wy] = toWorldLocal(cx0, cy0, rotRad, Math.cos(a) * rx, Math.sin(a) * ry);
+      const [sx, sy] = iso(wx + 4, wy + 5, 0.5);
+      if (i === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(34, 26, 18, 0.16)';
+    ctx.fill();
+    ctx.restore();
+  };
+
+  /** Draw a 3D Low-Poly Chair at local (ox, oy) rotated by chairAngleRad */
+  const drawLowPolyChair = (
+    cx0: number,
+    cy0: number,
+    rotRad: number,
+    ox: number,
+    oy: number,
+    chairAng: number,
+    seatCol: string,
+    backCol: string
+  ) => {
+    const [wx, wy] = toWorldLocal(cx0, cy0, rotRad, ox, oy);
+    const totalRot = rotRad + chairAng;
+    const legCol = '#6E553C';
+    // 4 slim legs
+    [
+      [-12, -10],
+      [9, -10],
+      [-12, 7],
+      [9, 7],
+    ].forEach(([lx, ly]) => {
+      drawLocalIsoBox(wx, wy, totalRot, lx, ly, 3.2, 3.2, 0, 14, legCol, '#5A4430', '#483524');
+    });
+    // Seat cushion
+    drawLocalIsoBox(wx, wy, totalRot, -15, -13, 30, 26, 14, 18.5, seatCol, shadeHex(seatCol, 0.86), shadeHex(seatCol, 0.74));
+    // Upright backrest
+    drawLocalIsoBox(wx, wy, totalRot, -15, -13, 30, 5.5, 18.5, 35, backCol, shadeHex(backCol, 0.85), shadeHex(backCol, 0.72));
+  };
+
+  /** Shape-Matched Low-Poly 2.5D Furniture Renderer! */
+  const drawLowPolyFurniture = (f: FurnitureItem) => {
+    const rotRad = (f.rotation * Math.PI) / 180;
+    const w = Math.max(10, f.width);
+    const d = Math.max(10, f.depth);
+    const h = Math.max(8, f.height3d || 24);
+    const col = f.color;
+    const sh = f.shadeColor;
+    const sideL = shadeHex(sh, 0.92);
+    const sideR = shadeHex(sh, 0.76);
+    const fx = !!f.flipX;
+    const fy = !!f.flipY;
+
+    drawIsoGroundShadow(f.x, f.y, rotRad, w * 0.52, d * 0.52);
+
+    switch (f.type) {
+      case 'sofa_l': {
+        // True L-shaped Low-Poly 3D Sofa: seat base + L-chaise + raised backrest + armrests + throw pillows
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, d * 0.54, 3, 18, col, sideL, sideR, fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, w * 0.1, -d / 2, w * 0.4, d, 3, 18, col, sideL, sideR, fx, fy);
+        // Raised backrest along rear
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, 16, 18, 34, sh, shadeHex(sh, 0.88), shadeHex(sh, 0.72), fx, fy);
+        // Raised left & right armrests
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, 14, d * 0.54, 16, 26, sh, shadeHex(sh, 0.88), shadeHex(sh, 0.72), fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, w / 2 - 14, -d / 2, 14, d, 16, 26, sh, shadeHex(sh, 0.88), shadeHex(sh, 0.72), fx, fy);
+        // 2 accent throw pillows
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2 + 20, -d / 2 + 16, 20, 12, 18, 25, '#C2956E', '#A47A56', '#8A6343', fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, w * 0.16, -d / 2 + 16, 20, 12, 18, 25, '#7E9682', '#657D69', '#526856', fx, fy);
+        return;
+      }
+
+      case 'sofa_i': {
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, d, 3, 18, col, sideL, sideR, fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, 16, 18, 34, sh, shadeHex(sh, 0.88), shadeHex(sh, 0.72), fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, 14, d, 16, 26, sh, shadeHex(sh, 0.88), shadeHex(sh, 0.72), fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, w / 2 - 14, -d / 2, 14, d, 16, 26, sh, shadeHex(sh, 0.88), shadeHex(sh, 0.72), fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2 + 20, -d / 2 + 16, 18, 12, 18, 25, '#C2956E', '#A47A56', '#8A6343', fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, w / 2 - 38, -d / 2 + 16, 18, 12, 18, 25, '#7E9682', '#657D69', '#526856', fx, fy);
+        return;
+      }
+
+      case 'bed_double':
+      case 'bed_single': {
+        const single = f.type === 'bed_single';
+        // Wooden bed frame base
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, d, 0, 11, '#CBBAA4', '#AE9B84', '#94826C', fx, fy);
+        // Mattress + crisp white sheet
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2 + 3, -d / 2 + 11, w - 6, d - 14, 11, 20, '#F7F4EE', '#E2DDD4', '#CEC8BE', fx, fy);
+        // Lower colored comforter
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2 + 2, -d / 2 + d * 0.36, w - 4, d * 0.62, 19.5, 22.5, col, sideL, sideR, fx, fy);
+        // Upper folded white duvet
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2 + 1.5, -d / 2 + d * 0.28, w - 3, d * 0.44, 22, 24.5, '#FBF9F5', '#E8E4DC', '#D8D3C9', fx, fy);
+        // Tall upholstered architectural headboard
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, 11, 0, 44, '#8C7A68', '#726150', '#5C4D3F', fx, fy);
+        // Plump 3D pillows
+        const pCnt = single ? 1 : 2;
+        const pw = (w - 24 - (pCnt - 1) * 10) / pCnt;
+        for (let i = 0; i < pCnt; i++) {
+          const px = -w / 2 + 12 + i * (pw + 10);
+          drawLocalIsoBox(f.x, f.y, rotRad, px, -d / 2 + 13, pw, 22, 20, 27, '#FFFFFF', '#E6E2DA', '#D4CFC5', fx, fy);
+        }
+        return;
+      }
+
+      case 'coffee_table_stone_round':
+      case 'coffee_table_oval': {
+        const rx = w / 2;
+        const ry = d / 2;
+        // Central cylindrical/oval pedestal
+        drawLocalIsoCylinder(f.x, f.y, rotRad, 0, 0, rx * 0.44, ry * 0.44, rx * 0.36, ry * 0.36, 0, 15, sh, sh, 12);
+        // Extruded round/oval tabletop slab
+        drawLocalIsoCylinder(f.x, f.y, rotRad, 0, 0, rx, ry, rx, ry, 15, 20, col, sh, 16);
+        return;
+      }
+
+      case 'coffee_table':
+      case 'coffee_table_stone_rect':
+      case 'desk': {
+        const legH = Math.max(12, h - 5);
+        const legCol = '#6E553C';
+        [
+          [-w / 2 + 6, -d / 2 + 6],
+          [w / 2 - 11, -d / 2 + 6],
+          [-w / 2 + 6, d / 2 - 11],
+          [w / 2 - 11, d / 2 - 11],
+        ].forEach(([lx, ly]) => {
+          drawLocalIsoBox(f.x, f.y, rotRad, lx, ly, 5, 5, 0, legH, legCol, '#5A4430', '#483524', fx, fy);
+        });
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, d, legH, legH + 5, col, sideL, sideR, fx, fy);
+        return;
+      }
+
+      case 'dining_set_round': {
+        const r = Math.min(w, d) / 2;
+        const limits = getDiningChairLimits('dining_set_round', w, d);
+        const count = Math.max(0, Math.min(limits.maxCount, f.chairCount ?? limits.autoCount));
+        const seatCol = f.chairSeatColor || '#DDD3C4';
+        const backCol = f.chairColorMode === 'dual' ? f.chairBackColor || '#8E6D4B' : seatCol;
+
+        // Draw back chairs, then pedestal + circular tabletop, then front chairs
+        const chairList = Array.from({ length: count }, (_, idx) => {
+          const ang = (idx / Math.max(1, count)) * Math.PI * 2 - Math.PI / 2;
+          const ox = Math.cos(ang) * (r + 14);
+          const oy = Math.sin(ang) * (r + 14);
+          const [wx, wy] = toWorldLocal(f.x, f.y, rotRad, ox, oy);
+          return { ox, oy, chairAng: ang + Math.PI / 2, depthY: iso(wx, wy, 0)[1] };
+        });
+        const tableDepthY = iso(f.x, f.y, 0)[1];
+        chairList
+          .filter((c) => c.depthY < tableDepthY)
+          .sort((a, b) => a.depthY - b.depthY)
+          .forEach((c) => drawLowPolyChair(f.x, f.y, rotRad, c.ox, c.oy, c.chairAng, seatCol, backCol));
+
+        drawLocalIsoCylinder(f.x, f.y, rotRad, 0, 0, r * 0.28, r * 0.28, r * 0.22, r * 0.22, 0, 24, '#7A5B3E', '#624830', 12);
+        drawLocalIsoCylinder(f.x, f.y, rotRad, 0, 0, r, r, r, r, 24, 29, col, sh, 16);
+
+        chairList
+          .filter((c) => c.depthY >= tableDepthY)
+          .sort((a, b) => a.depthY - b.depthY)
+          .forEach((c) => drawLowPolyChair(f.x, f.y, rotRad, c.ox, c.oy, c.chairAng, seatCol, backCol));
+        return;
+      }
+
+      case 'dining_set_rect': {
+        const limits = getDiningChairLimits('dining_set_rect', w, d);
+        const total = Math.max(0, Math.min(limits.maxCount, f.chairCount ?? limits.autoCount));
+        const seatCol = f.chairSeatColor || '#DDD3C4';
+        const backCol = f.chairColorMode === 'dual' ? f.chairBackColor || '#8E6D4B' : seatCol;
+
+        const chairs: { ox: number; oy: number; chairAng: number; depthY: number }[] = [];
+        const addChair = (ox: number, oy: number, chairAng: number) => {
+          const [wx, wy] = toWorldLocal(f.x, f.y, rotRad, ox, oy);
+          chairs.push({ ox, oy, chairAng, depthY: iso(wx, wy, 0)[1] });
+        };
+
+        const endCap = d >= 76 && total >= 4 ? Math.min(2, total % 2 === 1 ? 1 : total > limits.maxPerLongSide * 2 ? 2 : 0) : 0;
+        const sideTotal = total - endCap;
+        const topCnt = Math.ceil(sideTotal / 2);
+        const botCnt = Math.floor(sideTotal / 2);
+
+        for (let i = 0; i < topCnt; i++) {
+          const ox = -w / 2 + (w / (topCnt + 1)) * (i + 1);
+          addChair(ox, -d / 2 - 14, 0);
+        }
+        for (let i = 0; i < botCnt; i++) {
+          const ox = -w / 2 + (w / (botCnt + 1)) * (i + 1);
+          addChair(ox, d / 2 + 14, Math.PI);
+        }
+        if (endCap >= 1) addChair(-w / 2 - 14, 0, -Math.PI / 2);
+        if (endCap >= 2) addChair(w / 2 + 14, 0, Math.PI / 2);
+
+        const tableDepthY = iso(f.x, f.y, 0)[1];
+        chairs
+          .filter((c) => c.depthY < tableDepthY)
+          .sort((a, b) => a.depthY - b.depthY)
+          .forEach((c) => drawLowPolyChair(f.x, f.y, rotRad, c.ox, c.oy, c.chairAng, seatCol, backCol));
+
+        // 4 slim legs + elevated rectangular tabletop
+        [
+          [-w / 2 + 7, -d / 2 + 7],
+          [w / 2 - 12, -d / 2 + 7],
+          [-w / 2 + 7, d / 2 - 12],
+          [w / 2 - 12, d / 2 - 12],
+        ].forEach(([lx, ly]) => {
+          drawLocalIsoBox(f.x, f.y, rotRad, lx, ly, 5, 5, 0, 24, '#6E553C', '#5A4430', '#483524');
+        });
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, d, 24, 29, col, sideL, sideR);
+
+        chairs
+          .filter((c) => c.depthY >= tableDepthY)
+          .sort((a, b) => a.depthY - b.depthY)
+          .forEach((c) => drawLowPolyChair(f.x, f.y, rotRad, c.ox, c.oy, c.chairAng, seatCol, backCol));
+        return;
+      }
+
+      case 'chair': {
+        const backCol = f.chairColorMode === 'dual' ? f.chairBackColor || '#8E6D4B' : col;
+        drawLowPolyChair(f.x, f.y, rotRad, 0, 0, 0, col, backCol);
+        return;
+      }
+
+      case 'floor_lamp':
+      case 'table_lamp': {
+        const isFloor = f.type === 'floor_lamp';
+        const r = Math.min(w, d) / 2;
+        const baseZ = isFloor ? 0 : 18;
+        const postTop = isFloor ? 48 : 28;
+        const shadeTop = isFloor ? 68 : 40;
+        // Circular base
+        drawLocalIsoCylinder(f.x, f.y, rotRad, 0, 0, r * 0.48, r * 0.48, r * 0.44, r * 0.44, baseZ, baseZ + 2.5, '#C99F54', '#9A783A', 12);
+        // Slender vertical pole
+        drawLocalIsoCylinder(f.x, f.y, rotRad, 0, 0, 2.2, 2.2, 1.8, 1.8, baseZ + 2.5, postTop, '#C99F54', '#8B6D32', 8);
+        // Tapered glowing low-poly lampshade
+        drawLocalIsoCylinder(f.x, f.y, rotRad, 0, 0, r * 0.88, r * 0.88, r * 0.62, r * 0.62, postTop, shadeTop, '#FFF9E8', col, 14);
+        return;
+      }
+
+      case 'tv_wall_mount': {
+        // Slim elevated wall-mounted flat-screen TV floating at z = 34..68!
+        drawLocalIsoBox(f.x, f.y, rotRad, -w * 0.22, -d / 2, w * 0.44, d * 0.45, 44, 58, '#555A60', '#3E4247', '#2D3034', fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2 + d * 0.35, w, Math.max(4, d * 0.65), 34, 70, col, '#1F2328', '#121518', fx, fy);
+        return;
+      }
+
+      case 'plant_fiddle':
+      case 'plant_monstera':
+      case 'plant_olive':
+      case 'plant_palm':
+      case 'plant_cactus': {
+        const r = Math.min(w, d) / 2;
+        // Tapered terracotta / ceramic pot
+        drawLocalIsoCylinder(f.x, f.y, rotRad, 0, 0, r * 0.42, r * 0.42, r * 0.56, r * 0.56, 0, 18, '#B89B7D', '#D2B99E', 10);
+        // Soil cap
+        drawLocalIsoCylinder(f.x, f.y, rotRad, 0, 0, r * 0.48, r * 0.48, r * 0.48, r * 0.48, 17.5, 19, '#6C533D', '#543F2D', 10);
+        // Multi-tier Low-Poly faceted green foliage crown!
+        if (f.type === 'plant_cactus') {
+          drawLocalIsoCylinder(f.x, f.y, rotRad, 0, 0, r * 0.32, r * 0.32, r * 0.28, r * 0.28, 19, 46, '#7DA86B', '#5E8A4D', 8);
+        } else {
+          drawLocalIsoCylinder(f.x, f.y, rotRad, 0, 0, 3, 3, 2.5, 2.5, 19, 28, '#6D523A', '#563F2B', 6);
+          drawLocalIsoCylinder(f.x, f.y, rotRad, -r * 0.15, r * 0.1, r * 0.68, r * 0.62, r * 0.48, r * 0.44, 24, 39, '#6FA05B', '#4F7E3F', 8);
+          drawLocalIsoCylinder(f.x, f.y, rotRad, r * 0.16, -r * 0.12, r * 0.58, r * 0.54, r * 0.32, r * 0.3, 35, 50, '#85B66E', '#5F8F4D', 7);
+          drawLocalIsoCylinder(f.x, f.y, rotRad, 0, 0, r * 0.36, r * 0.34, r * 0.12, r * 0.12, 46, 56, '#99C780', '#73A25E', 6);
+        }
+        return;
+      }
+
+      case 'car': {
+        // True 2-tier Low-Poly Sedan (lower chassis + raised cabin roof)
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, d, 5, 23, col, sideL, sideR, fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2 + 12, -d / 2 + d * 0.22, w - 24, d * 0.48, 23, 40, shadeHex(col, 1.06), '#495866', '#333F4A', fx, fy);
+        return;
+      }
+
+      case 'wardrobe_l':
+      case 'cabinet_l': {
+        const armD = Math.min(w * 0.38, d * 0.38, 60);
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, armD, 0, h, col, sideL, sideR, fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2 + armD, armD, d - armD, 0, h, col, sideL, sideR, fx, fy);
+        return;
+      }
+
+      default: {
+        // Cabinets, kitchen counters/islands, TV console, fridge, washer, nightstand:
+        // Crisp 3D prism with full 2D architectural top detail projection!
+        const isRot90 = Math.abs(Math.sin(rotRad)) > 0.7;
+        const bw = isRot90 ? d : w;
+        const bd = isRot90 ? w : d;
+        drawBox(
+          f.x - bw / 2,
+          f.y - bd / 2,
+          bw,
+          bd,
+          h,
+          col,
+          sideL,
+          sideR,
+          (g, boxW, boxD) => {
+            g.save();
+            g.translate(boxW / 2, boxD / 2);
+            g.rotate(rotRad);
+            try {
+              drawFurnitureLocal(g, f, 'studio3d', false);
+            } catch {
+              // ignore
+            }
+            g.restore();
+          }
+        );
+      }
+    }
+  };
+
+  type IsoRenderItem = {
+    depth: number;
+    draw: () => void;
+  };
+
+  const renderQueue: IsoRenderItem[] = [
     ...unit.walls.map((w) => ({
-      x: w.x,
-      y: w.y,
-      w: w.w,
-      d: w.h,
-      h: w.h3d,
-      t: '#F5F1E9',
-      l: '#DCD4C7',
-      r: '#C7BDB0',
+      depth: iso(w.x + w.w / 2, w.y + w.h / 2, 0)[1],
+      draw: () =>
+        drawBox(w.x, w.y, w.w, w.h, w.h3d, '#F5F1E9', '#DCD4C7', '#C7BDB0'),
     })),
+    ...unit.windows.map((win) => {
+      const wx = win.horiz ? win.x1 : win.x1;
+      const wy = win.horiz ? win.y1 : win.y1;
+      const ww = win.horiz ? Math.max(10, win.x2 - win.x1) : win.t;
+      const wd = win.horiz ? win.t : Math.max(10, win.y2 - win.y1);
+      return {
+        depth: iso(wx + ww / 2, wy + wd / 2, 0)[1] + 0.5,
+        draw: () =>
+          drawBox(
+            wx,
+            wy,
+            ww,
+            wd,
+            56,
+            'rgba(182, 222, 238, 0.78)',
+            'rgba(142, 194, 214, 0.72)',
+            'rgba(116, 170, 192, 0.72)'
+          ),
+      };
+    }),
     ...unit.columns.map((c) => ({
-      x: c.x,
-      y: c.y,
-      w: c.w,
-      d: c.h,
-      h: 74,
-      t: '#5E564E',
-      l: '#4C453E',
-      r: '#3E3832',
+      depth: iso(c.x + c.w / 2, c.y + c.h / 2, 0)[1],
+      draw: () =>
+        drawBox(c.x, c.y, c.w, c.h, 74, '#5E564E', '#4C453E', '#3E3832'),
     })),
-    ...furnBlocks,
+    ...furniture
+      .filter((f) => f.zLayer !== 'rug')
+      .map((f) => ({
+        depth: iso(f.x, f.y, 0)[1],
+        draw: () => drawLowPolyFurniture(f),
+      })),
   ];
 
-  allBlocks
-    .map((b) => ({ ...b, depth: iso(b.x + b.w / 2, b.y + b.d / 2, 0)[1] }))
-    .sort((a, b) => a.depth - b.depth)
-    .forEach((b) => drawBox(b.x, b.y, b.w, b.d, b.h, b.t, b.l, b.r, b.topFn));
+  renderQueue.sort((a, b) => a.depth - b.depth).forEach((item) => item.draw());
 }
