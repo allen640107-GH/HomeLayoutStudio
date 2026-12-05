@@ -429,8 +429,88 @@ export function strokeBevelRect(
 /**
  * 在物件本地座標 (-w/2..-h/2 到 +w/2..+h/2) 中繪製高精細家具（同時支援 2D、縮圖、以及 2.5D 頂面投影！）
  */
+/**
+ * 2D 黑白 CAD 線圖代理：攔截所有彩色材質填充，轉為純白底＋俐落黑灰建築線條
+ */
+export function createCadBwContextProxy(
+  rawCtx: CanvasRenderingContext2D
+): CanvasRenderingContext2D {
+  const toMonoStroke = (val: string | CanvasGradient | CanvasPattern): string => {
+    if (typeof val !== 'string') return '#222222';
+    const m = val.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\s*\)/i);
+    if (m) {
+      const a = parseFloat(m[1]);
+      if (a <= 0.05) return 'rgba(0,0,0,0)';
+      if (a < 0.4) return 'rgba(0,0,0,0.32)';
+      if (a < 0.72) return 'rgba(0,0,0,0.58)';
+    }
+    return '#1F1F1F';
+  };
+
+  return new Proxy(rawCtx, {
+    get(target, prop) {
+      if (prop === 'fill') {
+        return (...args: unknown[]) => {
+          target.shadowColor = 'transparent';
+          target.shadowBlur = 0;
+          target.fillStyle = '#FFFFFF';
+          (target.fill as (...a: unknown[]) => void)(...args);
+          const prevStroke = target.strokeStyle;
+          const prevLw = target.lineWidth;
+          target.strokeStyle = '#262626';
+          target.lineWidth = Math.min(Math.max(prevLw || 0.9, 0.75), 1.15);
+          target.stroke();
+          target.strokeStyle = prevStroke;
+          target.lineWidth = prevLw;
+        };
+      }
+      if (prop === 'fillRect') {
+        return (rx: number, ry: number, rw: number, rh: number) => {
+          target.shadowColor = 'transparent';
+          target.shadowBlur = 0;
+          if (Math.abs(rw) < 4 && Math.abs(rh) < 4) {
+            target.fillStyle = '#333333';
+            target.fillRect(rx, ry, rw, rh);
+            return;
+          }
+          target.fillStyle = '#FFFFFF';
+          target.fillRect(rx, ry, rw, rh);
+          const prevStroke = target.strokeStyle;
+          const prevLw = target.lineWidth;
+          target.strokeStyle = '#262626';
+          target.lineWidth = 0.95;
+          target.strokeRect(rx, ry, rw, rh);
+          target.strokeStyle = prevStroke;
+          target.lineWidth = prevLw;
+        };
+      }
+      const value = Reflect.get(target, prop);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+    set(target, prop, value) {
+      if (prop === 'shadowColor') {
+        target.shadowColor = 'transparent';
+        return true;
+      }
+      if (prop === 'shadowBlur') {
+        target.shadowBlur = 0;
+        return true;
+      }
+      if (prop === 'fillStyle') {
+        target.fillStyle = '#FFFFFF';
+        return true;
+      }
+      if (prop === 'strokeStyle') {
+        target.strokeStyle = toMonoStroke(value);
+        return true;
+      }
+      return Reflect.set(target, prop, value);
+    },
+  });
+}
+
 export function drawFurnitureLocal(
-  ctx: CanvasRenderingContext2D,
+  rawCtx: CanvasRenderingContext2D,
   item: Pick<
     FurnitureItem,
     | 'type'
@@ -453,6 +533,8 @@ export function drawFurnitureLocal(
   style: RenderStyle,
   withShadow = true
 ) {
+  const ctx = style === 'cad_bw' ? createCadBwContextProxy(rawCtx) : rawCtx;
+  if (style === 'cad_bw') withShadow = false;
   const w = Math.max(10, Number.isFinite(item.width) ? item.width : 10);
   const h = Math.max(10, Number.isFinite(item.depth) ? item.depth : 10);
   const x = -w / 2;
@@ -2657,7 +2739,7 @@ export function drawCurvedCabinet(
 ) {
   if (cab.points.length < 2) return;
   ctx.save();
-  if (showShadows) {
+  if (showShadows && style !== 'cad_bw') {
     setShadow(
       ctx,
       style === 'watercolor' ? 7 : 15,
@@ -2689,20 +2771,30 @@ export function drawCurvedCabinet(
   ctx.lineTo(last.x, last.y);
 
   // Outer border stroke
-  ctx.strokeStyle = style === 'watercolor' ? '#3C322A' : '#856B50';
-  ctx.lineWidth = cab.depth + 3;
+  ctx.strokeStyle =
+    style === 'cad_bw'
+      ? '#1F1F1F'
+      : style === 'watercolor'
+        ? '#3C322A'
+        : '#856B50';
+  ctx.lineWidth = cab.depth + (style === 'cad_bw' ? 2.4 : 3);
   ctx.stroke();
   noShadow(ctx);
 
-  // Inner wood-textured fill stroke
-  ctx.strokeStyle = getFurnitureWoodPattern(ctx, cab.color) || cab.color;
+  // Inner wood-textured fill stroke (pure white in cad_bw!)
+  ctx.strokeStyle =
+    style === 'cad_bw'
+      ? '#FFFFFF'
+      : getFurnitureWoodPattern(ctx, cab.color) || cab.color;
   ctx.lineWidth = cab.depth;
   ctx.stroke();
 
   // Subtle top bevel sheen along centerline
-  ctx.strokeStyle = 'rgba(255, 250, 242, 0.26)';
-  ctx.lineWidth = Math.max(2, cab.depth * 0.32);
-  ctx.stroke();
+  if (style !== 'cad_bw') {
+    ctx.strokeStyle = 'rgba(255, 250, 242, 0.26)';
+    ctx.lineWidth = Math.max(2, cab.depth * 0.32);
+    ctx.stroke();
+  }
 
   // Selection highlight & segment length pills
   if (isSelected) {

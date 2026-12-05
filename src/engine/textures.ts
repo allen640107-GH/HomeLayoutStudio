@@ -73,6 +73,42 @@ export function getFloorTextureCanvas(
 
   const c = document.createElement('canvas');
 
+  // 0. Pure 2D CAD Black-and-White Linework Style (白底＋細灰線條，無材質色塊填充)
+  if (style === 'cad_bw') {
+    if (isGridStone) {
+      const sz = tileGridSize;
+      c.width = sz;
+      c.height = sz;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#FFFFFF';
+      g.fillRect(0, 0, sz, sz);
+      g.strokeStyle = 'rgba(0, 0, 0, 0.14)';
+      g.lineWidth = 0.85;
+      g.strokeRect(0.5, 0.5, sz - 1, sz - 1);
+    } else {
+      c.width = 160;
+      c.height = 120;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#FFFFFF';
+      g.fillRect(0, 0, 160, 120);
+      g.strokeStyle = 'rgba(0, 0, 0, 0.08)';
+      g.lineWidth = 0.7;
+      for (let y = 0; y < 120; y += 20) {
+        g.beginPath();
+        g.moveTo(0, y + 0.5);
+        g.lineTo(160, y + 0.5);
+        g.stroke();
+        const jointX = ((y / 20) % 2 === 0 ? 52 : 124) + 0.5;
+        g.beginPath();
+        g.moveTo(jointX, y);
+        g.lineTo(jointX, y + 20);
+        g.stroke();
+      }
+    }
+    woodCache.set(key, c);
+    return c;
+  }
+
   // 1. Polished Quartz Tile & Stone Slabs (1:1 true cm grid: 30x30 / 60x60 / 90x90 / 120x120!)
   if (isGridStone) {
     const sz = tileGridSize;
@@ -262,6 +298,48 @@ export function getTileTextureCanvas(
   if (cached) return cached;
 
   const c = document.createElement('canvas');
+
+  if (style === 'cad_bw') {
+    if (material === 'hex') {
+      c.width = 80;
+      c.height = 80;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#FFFFFF';
+      g.fillRect(0, 0, 80, 80);
+      g.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+      g.lineWidth = 0.85;
+      const r = 13;
+      for (let row = 0; row < 5; row++) {
+        for (let col = 0; col < 4; col++) {
+          const cx = col * 24 + (row % 2) * 12;
+          const cy = row * 20;
+          g.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = (Math.PI / 3) * i + Math.PI / 6;
+            const px = cx + Math.cos(a) * r;
+            const py = cy + Math.sin(a) * r;
+            if (i === 0) g.moveTo(px, py);
+            else g.lineTo(px, py);
+          }
+          g.closePath();
+          g.stroke();
+        }
+      }
+      tileCache.set(key, c);
+      return c;
+    }
+    const sz = Math.max(30, tileGridSize);
+    c.width = sz;
+    c.height = sz;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#FFFFFF';
+    g.fillRect(0, 0, sz, sz);
+    g.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+    g.lineWidth = 0.85;
+    g.strokeRect(0.5, 0.5, sz - 1, sz - 1);
+    tileCache.set(key, c);
+    return c;
+  }
 
   if (material === 'hex') {
     c.width = 80;

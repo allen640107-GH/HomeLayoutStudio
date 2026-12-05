@@ -22,6 +22,7 @@ import type {
   UnitPreset,
 } from '../types/plan';
 import {
+  createCadBwContextProxy,
   drawCurvedCabinet,
   drawDimensionBadge,
   drawFurnitureLocal,
@@ -95,6 +96,16 @@ export function drawBevelWall(
   showShadows = true
 ) {
   ctx.save();
+  if (style === 'cad_bw') {
+    // 2D CAD Black-and-White architectural poche walls (純黑白無陰影)
+    ctx.fillStyle = '#222222';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 0.9;
+    ctx.strokeRect(x, y, w, h);
+    ctx.restore();
+    return;
+  }
   if (style === 'modern_luxe') {
     // Reference editorial architectural style: solid refined slate-charcoal walls with crisp drop shadow
     if (showShadows) setShadow(ctx, 16, 6, 9, 0.36, true);
@@ -243,7 +254,12 @@ function drawSeamlessWallsUnion(
   og.translate(-minX + pad, -minY + pad);
 
   // Pass A: Unified crisp outer outline (drawn expanded BEFORE core fill so all interior junctions vanish!)
-  if (style === 'modern_luxe') {
+  if (style === 'cad_bw') {
+    og.fillStyle = '#222222';
+    for (const w of bridged) {
+      og.fillRect(w.x, w.y, w.w, w.h);
+    }
+  } else if (style === 'modern_luxe') {
     og.fillStyle = '#3B3E40';
     for (const w of bridged) {
       og.fillRect(w.x - 0.9, w.y - 0.9, w.w + 1.8, w.h + 1.8);
@@ -300,7 +316,7 @@ function drawSeamlessWallsUnion(
 
   // Composite the unified monolithic wall layer onto main canvas with ONE clean outer cast shadow!
   ctx.save();
-  if (showShadows) {
+  if (showShadows && style !== 'cad_bw') {
     if (style === 'modern_luxe') {
       setShadow(ctx, 16, 6, 9, 0.36, true);
     } else if (style === 'studio3d') {
@@ -321,7 +337,7 @@ function drawRCColumn(
   showShadows = true
 ) {
   ctx.save();
-  if (showShadows) {
+  if (showShadows && style !== 'cad_bw') {
     setShadow(
       ctx,
       style === 'watercolor' ? 7 : 16,
@@ -332,11 +348,13 @@ function drawRCColumn(
     );
   }
   ctx.fillStyle =
-    style === 'modern_luxe'
-      ? '#434649'
-      : style === 'studio3d'
-        ? '#36302B'
-        : '#2E2925';
+    style === 'cad_bw'
+      ? '#1A1A1A'
+      : style === 'modern_luxe'
+        ? '#434649'
+        : style === 'studio3d'
+          ? '#36302B'
+          : '#2E2925';
   ctx.fillRect(col.x, col.y, col.w, col.h);
   noShadow(ctx);
   ctx.strokeStyle = 'rgba(255,255,255,0.22)';
@@ -350,11 +368,11 @@ function drawRCColumn(
   ctx.restore();
 }
 
-function drawPipeShaft(ctx: CanvasRenderingContext2D, s: ArchColumn) {
+function drawPipeShaft(ctx: CanvasRenderingContext2D, s: ArchColumn, style: RenderStyle = 'studio3d') {
   ctx.save();
-  ctx.fillStyle = '#E6E1D8';
+  ctx.fillStyle = style === 'cad_bw' ? '#FFFFFF' : '#E6E1D8';
   ctx.fillRect(s.x, s.y, s.w, s.h);
-  ctx.strokeStyle = '#5B534B';
+  ctx.strokeStyle = style === 'cad_bw' ? '#222222' : '#5B534B';
   ctx.lineWidth = 1.4;
   ctx.strokeRect(s.x, s.y, s.w, s.h);
   ctx.beginPath();
@@ -366,8 +384,9 @@ function drawPipeShaft(ctx: CanvasRenderingContext2D, s: ArchColumn) {
   ctx.restore();
 }
 
-function drawCNSWindow(ctx: CanvasRenderingContext2D, win: ArchWindow) {
+function drawCNSWindow(ctx: CanvasRenderingContext2D, win: ArchWindow, style: RenderStyle = 'studio3d') {
   ctx.save();
+  const isBw = style === 'cad_bw';
   const len = Math.max(
     18,
     win.horiz ? Math.abs(win.x2 - win.x1) : Math.abs(win.y2 - win.y1)
@@ -386,18 +405,18 @@ function drawCNSWindow(ctx: CanvasRenderingContext2D, win: ArchWindow) {
   ctx.fillRect(0, 0, len, t);
 
   // Outer & inner wall-aligned sill lines
-  ctx.strokeStyle = '#3E3731';
+  ctx.strokeStyle = isBw ? '#1E1E1E' : '#3E3731';
   ctx.lineWidth = 1.25;
   ctx.strokeRect(0, 0, len, t);
 
   // 2. Left & right window jamb frames (窗框兩側立料)
   const jambW = Math.min(5, len * 0.12);
-  ctx.fillStyle = '#4C443C';
+  ctx.fillStyle = isBw ? '#1E1E1E' : '#4C443C';
   ctx.fillRect(0, 0, jambW, t);
   ctx.fillRect(len - jambW, 0, jambW, t);
 
   // 3. Continuous longitudinal centerline / track bar (貫穿左右的中間橫向軌道線)
-  ctx.strokeStyle = '#4C443C';
+  ctx.strokeStyle = isBw ? '#1E1E1E' : '#4C443C';
   ctx.lineWidth = 1.1;
   ctx.beginPath();
   ctx.moveTo(jambW, t * 0.5);
@@ -412,8 +431,8 @@ function drawCNSWindow(ctx: CanvasRenderingContext2D, win: ArchWindow) {
   const topY = t * 0.16;
   const botY = t - topY - sashH;
 
-  ctx.fillStyle = 'rgba(170, 214, 232, 0.58)';
-  ctx.strokeStyle = '#2F5566';
+  ctx.fillStyle = isBw ? '#FFFFFF' : 'rgba(170, 214, 232, 0.58)';
+  ctx.strokeStyle = isBw ? '#1E1E1E' : '#2F5566';
   ctx.lineWidth = 1.15;
 
   // Left glass sash (outer track)
@@ -480,8 +499,20 @@ function drawCNSDoor(
   showShadows = true
 ) {
   ctx.save();
+  const isBw = style === 'cad_bw';
+  const effShadow = showShadows && !isBw;
   const doorType = d.doorType || 'swing';
   const leafT = 5; // Unified thickness for BOTH door jamb & door leaf (門框與門片等寬對齊)
+  const jambCol = isSelected ? '#1E82A0' : isBw ? '#1E1E1E' : d.entry ? '#5E4632' : '#7D6650';
+  const leafFill = isSelected ? '#2C8EB0' : isBw ? '#FFFFFF' : d.entry ? '#7B5B3E' : '#C9AA85';
+  const leafStroke = isSelected ? '#0F5266' : isBw ? '#1E1E1E' : '#4A3A2C';
+  const arcStroke = isSelected
+    ? '#1E82A0'
+    : isBw
+      ? 'rgba(30, 30, 30, 0.58)'
+      : style === 'studio3d'
+        ? 'rgba(92, 76, 60, 0.58)'
+        : 'rgba(68, 56, 44, 0.65)';
 
   // --- 1. SLIDING DOOR (橫／直雙向支援，單片滑門＋透明門洞露地坪＋滑向箭頭) ---
   if (doorType === 'sliding') {
@@ -500,14 +531,16 @@ function drawCNSDoor(
 
     // Transparent opening (no opaque white fill — floor material shows right through!)
     // Left & right jamb blocks (exact same width as leafT)
-    ctx.fillStyle = isSelected ? '#1E82A0' : d.entry ? '#5E4632' : '#7D6650';
+    ctx.fillStyle = jambCol;
     ctx.fillRect(0, 0, leafT, t);
     ctx.fillRect(len - leafT, 0, leafT, t);
 
     // Subtle dashed center track guide line across the transparent opening
     ctx.strokeStyle = isSelected
       ? 'rgba(30, 130, 160, 0.72)'
-      : 'rgba(92, 76, 60, 0.45)';
+      : isBw
+        ? 'rgba(30, 30, 30, 0.45)'
+        : 'rgba(92, 76, 60, 0.45)';
     ctx.lineWidth = isSelected ? 1.5 : 1.1;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
@@ -522,17 +555,17 @@ function drawCNSDoor(
     const leafX = d.ccw ? len - leafT - leafW : leafT;
     const leafY = t / 2 - leafT / 2;
 
-    if (showShadows) setShadow(ctx, 4, 1, 2, 0.22);
-    ctx.fillStyle = isSelected ? '#2C8EB0' : d.entry ? '#7B5B3E' : '#C9AA85';
+    if (effShadow) setShadow(ctx, 4, 1, 2, 0.22);
+    ctx.fillStyle = leafFill;
     roundRect(ctx, leafX, leafY, leafW, leafT, 1.5);
     ctx.fill();
     noShadow(ctx);
-    ctx.strokeStyle = isSelected ? '#0F5266' : '#4A3A2C';
+    ctx.strokeStyle = leafStroke;
     ctx.lineWidth = isSelected ? 1.5 : 1.1;
     ctx.stroke();
 
     // Subtle directional sliding arrow alongside the door
-    ctx.strokeStyle = isSelected ? '#1E82A0' : 'rgba(72, 60, 48, 0.65)';
+    ctx.strokeStyle = isSelected ? '#1E82A0' : isBw ? '#333333' : 'rgba(72, 60, 48, 0.65)';
     ctx.lineWidth = 1.25;
     const ay = t + 7;
     const a1 = len * 0.24;
@@ -560,7 +593,7 @@ function drawCNSDoor(
     const swingOut = d.endDeg === 270 || d.endDeg === 180;
 
     // Jambs (exact same width as leafT = 5)
-    ctx.fillStyle = isSelected ? '#1E82A0' : d.entry ? '#5E4632' : '#7D6650';
+    ctx.fillStyle = jambCol;
     if (isH) {
       ctx.fillRect(j1, d.jambPos, leafT, d.wallT);
       ctx.fillRect(j2 - leafT, d.jambPos, leafT, d.wallT);
@@ -572,11 +605,7 @@ function drawCNSDoor(
     const drawLeaf = (hx: number, hy: number, sDeg: number, eDeg: number, ccw: boolean) => {
       const r1 = (sDeg * Math.PI) / 180;
       const r2 = (eDeg * Math.PI) / 180;
-      ctx.strokeStyle = isSelected
-        ? '#1E82A0'
-        : style === 'studio3d'
-          ? 'rgba(92, 76, 60, 0.58)'
-          : 'rgba(68, 56, 44, 0.65)';
+      ctx.strokeStyle = arcStroke;
       ctx.lineWidth = isSelected ? 2 : 1.2;
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
@@ -587,12 +616,12 @@ function drawCNSDoor(
       ctx.save();
       ctx.translate(hx, hy);
       ctx.rotate(r2);
-      if (showShadows) setShadow(ctx, 4, 1, 2, 0.22);
-      ctx.fillStyle = isSelected ? '#2C8EB0' : d.entry ? '#7B5B3E' : '#C9AA85';
+      if (effShadow) setShadow(ctx, 4, 1, 2, 0.22);
+      ctx.fillStyle = leafFill;
       roundRect(ctx, 0, -leafT / 2, halfW, leafT, 1.5);
       ctx.fill();
       noShadow(ctx);
-      ctx.strokeStyle = isSelected ? '#0F5266' : '#4A3A2C';
+      ctx.strokeStyle = leafStroke;
       ctx.lineWidth = isSelected ? 1.5 : 1.1;
       ctx.stroke();
       ctx.restore();
@@ -616,7 +645,7 @@ function drawCNSDoor(
   const isH = d.jambAxis === 'x';
   const j1 = Math.min(d.jamb1, d.jamb2);
   const j2 = Math.max(d.jamb1, d.jamb2);
-  ctx.fillStyle = isSelected ? '#1E82A0' : d.entry ? '#5E4632' : '#7D6650';
+  ctx.fillStyle = jambCol;
   if (isH) {
     ctx.fillRect(j1, d.jambPos, leafT, d.wallT);
     ctx.fillRect(j2 - leafT, d.jambPos, leafT, d.wallT);
@@ -635,11 +664,7 @@ function drawCNSDoor(
 
   const rad1 = (d.startDeg * Math.PI) / 180;
   const rad2 = (d.endDeg * Math.PI) / 180;
-  ctx.strokeStyle = isSelected
-    ? '#1E82A0'
-    : style === 'studio3d'
-      ? 'rgba(92, 76, 60, 0.58)'
-      : 'rgba(68, 56, 44, 0.65)';
+  ctx.strokeStyle = arcStroke;
   ctx.lineWidth = isSelected ? 2 : 1.25;
   ctx.setLineDash([5, 4]);
   ctx.beginPath();
@@ -650,12 +675,12 @@ function drawCNSDoor(
   ctx.save();
   ctx.translate(renderHx, renderHy);
   ctx.rotate(rad2);
-  if (showShadows) setShadow(ctx, 4, 1, 2, 0.22);
-  ctx.fillStyle = isSelected ? '#2C8EB0' : d.entry ? '#7B5B3E' : '#C9AA85';
+  if (effShadow) setShadow(ctx, 4, 1, 2, 0.22);
+  ctx.fillStyle = leafFill;
   roundRect(ctx, 0, -leafT / 2, leafLen, leafT, 1.5);
   ctx.fill();
   noShadow(ctx);
-  ctx.strokeStyle = isSelected ? '#0F5266' : '#4A3A2C';
+  ctx.strokeStyle = leafStroke;
   ctx.lineWidth = isSelected ? 1.5 : 1.1;
   ctx.stroke();
   ctx.restore();
@@ -952,15 +977,15 @@ export function render2DScene(p: Render2DParams) {
   } = p;
 
   ctx.fillStyle =
-    style === 'modern_luxe'
+    style === 'modern_luxe' || style === 'cad_bw'
       ? '#FFFFFF'
       : style === 'studio3d'
         ? '#F3EFE7'
         : '#FAF6EE';
   ctx.fillRect(0, 0, canvasW, canvasH);
 
-  // Subtle architectural dot grid (omitted on modern_luxe pure gallery paper)
-  if (style !== 'modern_luxe') {
+  // Subtle architectural dot grid (omitted on modern_luxe & cad_bw pure gallery/CAD paper)
+  if (style !== 'modern_luxe' && style !== 'cad_bw') {
     ctx.fillStyle = 'rgba(130, 118, 102, 0.13)';
     for (let gx = 18; gx < canvasW; gx += 24) {
       for (let gy = 18; gy < canvasH; gy += 24) {
@@ -1016,11 +1041,13 @@ export function render2DScene(p: Render2DParams) {
     );
     if (unit.balcony) {
       ctx.fillStyle =
-        style === 'modern_luxe'
-          ? '#D5D8DA'
-          : style === 'studio3d'
-            ? '#D6C4A8'
-            : '#E5D8C3';
+        style === 'cad_bw'
+          ? '#FFFFFF'
+          : style === 'modern_luxe'
+            ? '#D5D8DA'
+            : style === 'studio3d'
+              ? '#D6C4A8'
+              : '#E5D8C3';
       ctx.fillRect(
         unit.balcony.x + 8,
         unit.balcony.y + 8,
@@ -1070,7 +1097,7 @@ export function render2DScene(p: Render2DParams) {
     }
 
     // Wall AO shadows cast onto floor
-    if (showShadows) {
+    if (showShadows && style !== 'cad_bw') {
       ctx.fillStyle =
         style === 'modern_luxe'
           ? 'rgba(30, 34, 38, 0.14)'
@@ -1083,7 +1110,11 @@ export function render2DScene(p: Render2DParams) {
 
     // Note: Room labels are now loaded into editable/deletable textAnnotations!
 
-    drawUnitFixedKitchenBath(ctx, unit.id, style);
+    drawUnitFixedKitchenBath(
+      style === 'cad_bw' ? createCadBwContextProxy(ctx) : ctx,
+      unit.id,
+      style
+    );
   } else {
     // CUSTOM INK LAYER WORKSPACE: Paper sheet + Magic Zone Masked Floors + Transparent Extracted Ink!
     setShadow(ctx, 24, 0, 12, 0.12);
@@ -1255,7 +1286,7 @@ export function render2DScene(p: Render2DParams) {
       og.restore();
 
       // Cast real architectural directional drop shadow on main canvas (world-scaled, unclipped!)
-      if (showShadows) {
+      if (showShadows && style !== 'cad_bw') {
         if (style === 'studio3d' || style === 'modern_luxe') {
           const blur = isTall ? 18 : 14;
           const ox = isTall ? 7 : 5.5;
@@ -1335,10 +1366,14 @@ export function render2DScene(p: Render2DParams) {
     });
   }
   unit.columns.forEach((c) => drawRCColumn(ctx, c, style, showShadows));
-  unit.shafts.forEach((s) => drawPipeShaft(ctx, s));
-  if (unit.slidingDoor) drawSlidingDoor(ctx, unit.slidingDoor);
+  unit.shafts.forEach((s) => drawPipeShaft(ctx, s, style));
+  if (unit.slidingDoor)
+    drawSlidingDoor(
+      style === 'cad_bw' ? createCadBwContextProxy(ctx) : ctx,
+      unit.slidingDoor
+    );
   unit.windows.forEach((win) => {
-    drawCNSWindow(ctx, win);
+    drawCNSWindow(ctx, win, style);
     if (win.id && win.id === selectedId) {
       ctx.save();
       ctx.strokeStyle = '#1E82A0';
@@ -1432,11 +1467,11 @@ export function render2DScene(p: Render2DParams) {
     // Subtle soft paper halo so thin gothic text remains super crisp over wood/tile textures
     ctx.lineJoin = 'round';
     ctx.lineWidth = 4;
-    ctx.strokeStyle = 'rgba(250, 248, 244, 0.88)';
+    ctx.strokeStyle = style === 'cad_bw' ? '#FFFFFF' : 'rgba(250, 248, 244, 0.88)';
     lines.forEach((line, idx) => {
       const ly = ta.y - totalH / 2 + lineH * (idx + 0.5);
       ctx.strokeText(line, ta.x, ly);
-      ctx.fillStyle = ta.color;
+      ctx.fillStyle = style === 'cad_bw' ? '#1A1A1A' : ta.color;
       ctx.fillText(line, ta.x, ly);
     });
 

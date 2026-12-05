@@ -1,5 +1,5 @@
-export type RenderStyle = 'studio3d' | 'watercolor' | 'modern_luxe';
-export type ViewMode = 'studio3d' | 'watercolor' | 'modern_luxe' | 'iso';
+export type RenderStyle = 'studio3d' | 'watercolor' | 'modern_luxe' | 'cad_bw';
+export type ViewMode = 'studio3d' | 'watercolor' | 'modern_luxe' | 'cad_bw' | 'iso';
 
 export type FloorMaterial =
   | 'oak'

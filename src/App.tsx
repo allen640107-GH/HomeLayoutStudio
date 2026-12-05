@@ -3828,7 +3828,9 @@ export default function App() {
       ? 'watercolor'
       : viewMode === 'modern_luxe'
         ? 'modern_luxe'
-        : 'studio3d';
+        : viewMode === 'cad_bw'
+          ? 'cad_bw'
+          : 'studio3d';
   const selectedCatalog = selectedFurniture
     ? getCatalogItem(selectedFurniture.type)
     : null;
@@ -4933,6 +4935,17 @@ export default function App() {
               }`}
             >
               🎨 水彩
+            </button>
+            <button
+              onClick={() => setViewMode('cad_bw')}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition shrink-0 ${
+                viewMode === 'cad_bw'
+                  ? 'bg-[#1A1A1A] text-white shadow-xs'
+                  : 'text-[#5B5045] hover:bg-white/70'
+              }`}
+              title="2D 純黑白 CAD 線圖風格（所有圖塊與地坪僅保留黑白灰階線條，無材質色塊填充）"
+            >
+              📐 黑白
             </button>
             <button
               onClick={() => setViewMode('iso')}
