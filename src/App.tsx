@@ -7001,16 +7001,31 @@ export default function App() {
                   ))}
                 </div>
                 {curWinType === 'awning' && (
-                  <button
-                    onClick={() =>
-                      updateSelectedWindow((win) => ({ ...win, flip: !win.flip }))
-                    }
-                    className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
-                    title="切換外推窗開啟方向（朝牆內／朝牆外）"
-                  >
-                    <FlipVertical2 className="w-3.5 h-3.5" />
-                    翻轉外推側
-                  </button>
+                  <>
+                    <button
+                      onClick={() =>
+                        updateSelectedWindow((win) => ({
+                          ...win,
+                          flipHinge: !win.flipHinge,
+                        }))
+                      }
+                      className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
+                      title="切換外推窗左／右鉸鏈側"
+                    >
+                      <FlipHorizontal2 className="w-3.5 h-3.5" />
+                      左／右開
+                    </button>
+                    <button
+                      onClick={() =>
+                        updateSelectedWindow((win) => ({ ...win, flip: !win.flip }))
+                      }
+                      className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
+                      title="切換外推窗內／外開方向"
+                    >
+                      <FlipVertical2 className="w-3.5 h-3.5" />
+                      內／外開
+                    </button>
+                  </>
                 )}
                 <label className="flex items-center gap-1 text-[#5B5045]">
                   寬

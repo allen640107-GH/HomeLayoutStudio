@@ -439,45 +439,59 @@ function drawCNSWindow(ctx: CanvasRenderingContext2D, win: ArchWindow, style: Re
   }
 
   if (winType === 'awning') {
-    // 外推窗（牆內單片窗扇＋朝外推出的虛線開啟投影與外推窗扇）
-    const paneH = Math.max(2.8, t * 0.28);
-    const paneY = (t - paneH) / 2;
-    ctx.fillStyle = isBw ? '#FFFFFF' : 'rgba(170, 214, 232, 0.55)';
-    ctx.strokeStyle = isBw ? '#1E1E1E' : '#2F5566';
+    // 外推窗／外開窗（標準 CNS 類似門片表現：窗框＋鉸鏈側開啟窗扇＋90° 虛線圓弧軌跡）
+    const leafT = Math.min(4.2, jambW);
+    const hingeLeft = !win.flipHinge;
+    const pushUp = !!win.flip; // false=朝下(+Y), true=朝上(-Y)
+    const hx = hingeLeft ? jambW / 2 : len - jambW / 2;
+    const hy = pushUp ? 0 : t;
+    const swingR = Math.max(12, len - jambW);
+
+    // Subtle glass sill centerline inside frame
+    ctx.strokeStyle = isBw ? 'rgba(30, 30, 30, 0.35)' : 'rgba(47, 85, 102, 0.38)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(jambW, t * 0.5);
+    ctx.lineTo(len - jambW, t * 0.5);
+    ctx.stroke();
+
+    // 90° dashed swing arc (exact CNS casement / out-swing arc)
+    let startAng = 0;
+    let endAng = Math.PI / 2;
+    let ccw = false;
+    if (hingeLeft && !pushUp) {
+      startAng = 0;
+      endAng = Math.PI / 2;
+      ccw = false;
+    } else if (hingeLeft && pushUp) {
+      startAng = 0;
+      endAng = -Math.PI / 2;
+      ccw = true;
+    } else if (!hingeLeft && !pushUp) {
+      startAng = Math.PI;
+      endAng = Math.PI / 2;
+      ccw = true;
+    } else {
+      startAng = Math.PI;
+      endAng = -Math.PI / 2;
+      ccw = false;
+    }
+
+    ctx.strokeStyle = isBw ? 'rgba(30, 30, 30, 0.62)' : 'rgba(47, 85, 102, 0.72)';
     ctx.lineWidth = 1.15;
-    ctx.fillRect(jambW, paneY, innerLen, paneH);
-    ctx.strokeRect(jambW, paneY, innerLen, paneH);
-
-    // Outward projection distance & side (flippable via win.flip)
-    const pushDist = Math.min(26, Math.max(14, len * 0.22));
-    const dir = win.flip ? -1 : 1;
-    const baseEdgeY = win.flip ? 0 : t;
-    const outY = baseEdgeY + dir * pushDist;
-
-    // Dashed projection side arms & outward-opening V lines
-    ctx.strokeStyle = isBw ? 'rgba(30, 30, 30, 0.65)' : 'rgba(47, 85, 102, 0.72)';
-    ctx.lineWidth = 1.1;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
-    ctx.moveTo(jambW, baseEdgeY);
-    ctx.lineTo(jambW + innerLen * 0.08, outY);
-    ctx.moveTo(len - jambW, baseEdgeY);
-    ctx.lineTo(len - jambW - innerLen * 0.08, outY);
-    // Converging center V-brace (classic awning/projecting window symbol)
-    ctx.moveTo(jambW, baseEdgeY);
-    ctx.lineTo(len * 0.5, outY);
-    ctx.lineTo(len - jambW, baseEdgeY);
+    ctx.arc(hx, hy, swingR, startAng, endAng, ccw);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Projected outward sash leaf bar
-    const outBarX = jambW + innerLen * 0.06;
-    const outBarW = innerLen * 0.88;
-    ctx.fillStyle = isBw ? '#FFFFFF' : 'rgba(154, 210, 232, 0.78)';
+    // Open glass window sash leaf extending at 90° from the hinge jamb
+    ctx.fillStyle = isBw ? '#FFFFFF' : 'rgba(166, 214, 232, 0.78)';
     ctx.strokeStyle = isBw ? '#1E1E1E' : '#24586E';
-    ctx.lineWidth = 1.25;
-    ctx.fillRect(outBarX, outY - 1.8, outBarW, 3.6);
-    ctx.strokeRect(outBarX, outY - 1.8, outBarW, 3.6);
+    ctx.lineWidth = 1.2;
+    const leafY = pushUp ? hy - swingR : hy;
+    ctx.fillRect(hx - leafT / 2, leafY, leafT, swingR);
+    ctx.strokeRect(hx - leafT / 2, leafY, leafT, swingR);
 
     ctx.restore();
     return;
