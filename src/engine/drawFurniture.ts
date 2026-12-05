@@ -31,6 +31,7 @@ export function getAllowedMaterials(type: FurnitureType): MaterialOption[] {
     case 'coffee_table':
     case 'coffee_table_stone_rect':
     case 'coffee_table_stone_round':
+    case 'coffee_table_oval':
       return [
         { id: 'wood', label: '木紋', defaultColor: '#C89E70', defaultShade: '#9B7247', paletteKind: 'wood' },
         { id: 'stone', label: '石材', defaultColor: '#F3F1ED', defaultShade: '#CFCBC3', paletteKind: 'stone' },
@@ -95,10 +96,18 @@ export function getAllowedMaterials(type: FurnitureType): MaterialOption[] {
       ];
     case 'fridge':
     case 'washer':
+    case 'tv_wall_mount':
       // 家電僅限金屬與烤漆外殼，絕不出現玻璃材質
       return [
-        { id: 'lacquer', label: '霧面烤漆', defaultColor: '#ECEFF2', defaultShade: '#C4CCD4', paletteKind: 'appliance' },
+        { id: 'lacquer', label: '霧面烤漆', defaultColor: '#2B2F34', defaultShade: '#14171A', paletteKind: 'appliance' },
         { id: 'metal', label: '拉絲金屬', defaultColor: '#C9D0D7', defaultShade: '#8D97A2', paletteKind: 'appliance' },
+      ];
+    case 'floor_lamp':
+    case 'table_lamp':
+      return [
+        { id: 'fabric', label: '亞麻燈罩', defaultColor: '#F4ECDC', defaultShade: '#C8B08A', paletteKind: 'fabric' },
+        { id: 'metal', label: '金屬燈罩', defaultColor: '#D6C4A4', defaultShade: '#9B8258', paletteKind: 'appliance' },
+        { id: 'lacquer', label: '霧面烤漆', defaultColor: '#3B3D40', defaultShade: '#222426', paletteKind: 'appliance' },
       ];
     case 'rug_rect':
     case 'rug_round':
@@ -940,6 +949,169 @@ export function drawFurnitureLocal(
       });
 
       strokeBevelRect(ctx, x, y, w, h, 10, style);
+      break;
+    }
+
+    case 'coffee_table_oval': {
+      const ctMat: TableMaterial = item.tableMaterial || 'wood';
+      const rx = w / 2;
+      const ry = h / 2;
+      if (withShadow) setShadow(ctx, 15, 5, 8, ctMat === 'glass' ? 0.18 : 0.28);
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.clip();
+      fillTableSurface(ctx, ctMat, col, shade, -rx, -ry, w, h);
+      ctx.restore();
+      noShadow(ctx);
+
+      // Refined bevel rim around ellipse
+      ctx.strokeStyle =
+        ctMat === 'glass'
+          ? 'rgba(75, 118, 134, 0.72)'
+          : style === 'watercolor'
+            ? '#3C322A'
+            : 'rgba(72, 54, 36, 0.45)';
+      ctx.lineWidth = ctMat === 'glass' ? 1.5 : 1.25;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Subtle inner inset highlight line
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, Math.max(4, rx - 3.5), Math.max(4, ry - 3.5), 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Designer tabletop vignette: art book + ceramic cup
+      ctx.save();
+      ctx.translate(-rx * 0.28, 2);
+      ctx.rotate(-0.14);
+      ctx.fillStyle = '#EFE9DD';
+      roundRect(ctx, -12, -9, 24, 18, 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(92, 78, 62, 0.42)';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(rx * 0.26, -ry * 0.12, Math.min(7, ry * 0.22), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(110, 96, 82, 0.45)';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+      ctx.fillStyle = '#8A623F';
+      ctx.beginPath();
+      ctx.arc(rx * 0.26, -ry * 0.12, Math.min(4.2, ry * 0.13), 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'tv_wall_mount': {
+      // Rear wall-mount bracket arms
+      const bW = Math.min(w * 0.44, 52);
+      const bH = Math.max(3, h * 0.42);
+      ctx.fillStyle = '#52565B';
+      roundRect(ctx, -bW / 2, y, bW, bH, 1.5);
+      ctx.fill();
+      // Ultra-slim flat-screen TV panel
+      const panelH = Math.max(4, h * 0.62);
+      const panelY = y + h - panelH;
+      const tvMat: TableMaterial = item.tableMaterial || 'lacquer';
+      ctx.save();
+      roundRect(ctx, x, panelY, w, panelH, 2.2);
+      ctx.clip();
+      fillTableSurface(ctx, tvMat, col, shade, x, panelY, w, panelH);
+      // Subtle glossy top-edge bezel sheen
+      const sheen = ctx.createLinearGradient(x, panelY, x + w, panelY + panelH);
+      sheen.addColorStop(0, 'rgba(255,255,255,0.28)');
+      sheen.addColorStop(0.4, 'rgba(255,255,255,0.04)');
+      sheen.addColorStop(0.7, 'rgba(255,255,255,0.20)');
+      sheen.addColorStop(1, 'rgba(0,0,0,0.22)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(x, panelY, w, panelH);
+      ctx.restore();
+
+      ctx.strokeStyle = '#1C1F22';
+      ctx.lineWidth = 1.1;
+      roundRect(ctx, x, panelY, w, panelH, 2.2);
+      ctx.stroke();
+      // Tiny standby LED dot at center front edge
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(0, panelY + panelH - 1.2, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'floor_lamp':
+    case 'table_lamp': {
+      const isFloor = item.type === 'floor_lamp';
+      const r = Math.min(w, h) / 2;
+      const lampMat: TableMaterial = item.tableMaterial || 'fabric';
+
+      // Soft warm radial ambient lighting glow
+      const glowR = r * (isFloor ? 1.38 : 1.32);
+      const glow = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, glowR);
+      glow.addColorStop(0, 'rgba(255, 226, 152, 0.56)');
+      glow.addColorStop(0.65, 'rgba(255, 226, 152, 0.22)');
+      glow.addColorStop(1, 'rgba(255, 226, 152, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Lamp shade circle
+      const shadeR = r * 0.86;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, shadeR, 0, Math.PI * 2);
+      ctx.clip();
+      fillTableSurface(ctx, lampMat, col, shade, -shadeR, -shadeR, shadeR * 2, shadeR * 2);
+      // Warm inner bulb radiance
+      const bulb = ctx.createRadialGradient(0, 0, 1, 0, 0, shadeR);
+      bulb.addColorStop(0, 'rgba(255, 248, 220, 0.82)');
+      bulb.addColorStop(0.55, 'rgba(255, 232, 176, 0.25)');
+      bulb.addColorStop(1, 'rgba(52, 38, 22, 0.16)');
+      ctx.fillStyle = bulb;
+      ctx.fillRect(-shadeR, -shadeR, shadeR * 2, shadeR * 2);
+      ctx.restore();
+
+      // Outer rim + delicate radial shade ribs (for floor lamp) or inner harp ring (for table lamp)
+      ctx.strokeStyle = style === 'watercolor' ? '#3C322A' : 'rgba(92, 74, 52, 0.62)';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.arc(0, 0, shadeR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(130, 108, 78, 0.35)';
+      ctx.lineWidth = 0.85;
+      if (isFloor) {
+        // 4 subtle spider-fitter spokes inside floor lamp shade
+        for (let a = 0; a < 4; a++) {
+          const rad = (a * Math.PI) / 2 + Math.PI / 4;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(rad) * 3.5, Math.sin(rad) * 3.5);
+          ctx.lineTo(Math.cos(rad) * (shadeR - 1.5), Math.sin(rad) * (shadeR - 1.5));
+          ctx.stroke();
+        }
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, shadeR * 0.56, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Brass center finial
+      ctx.fillStyle = '#C99F54';
+      ctx.beginPath();
+      ctx.arc(0, 0, isFloor ? 3.2 : 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#6E5224';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
       break;
     }
 
