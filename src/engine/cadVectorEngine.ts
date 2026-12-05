@@ -806,11 +806,12 @@ export async function detectWallsFromRasterInk(
         gx >= 0 && gy >= 0 && gx < gw && gy < gh && mask[gy * gw + gx] === 1;
 
       const solidWalls: ArchWall[] = [];
-      const minLenCm = 28;
-      const minSolidThickCm = 5.5;
-      const maxWallThickCm = 32;
-      const minRunX = Math.max(6, Math.round(minLenCm / scaleX));
-      const minRunY = Math.max(6, Math.round(minLenCm / scaleY));
+      const minLenCm = 42; // Elongated architectural walls only (rejects tiny square furniture/text blobs!)
+      const minSolidThickCm = 6;
+      const maxWallThickCm = 30;
+      const minAspectRatio = 2.3; // Length must be >= 2.3x thickness (eliminates blocky squares!)
+      const minRunX = Math.max(8, Math.round(minLenCm / scaleX));
+      const minRunY = Math.max(8, Math.round(minLenCm / scaleY));
       const maxThickCellsY = Math.max(3, Math.ceil(maxWallThickCm / scaleY));
       const maxThickCellsX = Math.max(3, Math.ceil(maxWallThickCm / scaleX));
 
@@ -840,12 +841,17 @@ export async function detectWallsFromRasterInk(
             while (endY < gh && endY - gy < maxThickCellsY) {
               let inkCnt = 0;
               for (let x = gx; x < endX; x++) if (isInk(x, endY)) inkCnt++;
-              if (inkCnt / runW >= 0.68) endY++;
+              if (inkCnt / runW >= 0.72) endY++;
               else break;
             }
             const thickCm = (endY - gy) * scaleY;
             const lenCm = runW * scaleX;
-            if (thickCm >= minSolidThickCm && thickCm <= maxWallThickCm && lenCm >= minLenCm) {
+            if (
+              thickCm >= minSolidThickCm &&
+              thickCm <= maxWallThickCm &&
+              lenCm >= minLenCm &&
+              lenCm >= thickCm * minAspectRatio
+            ) {
               for (let y = gy; y < endY; y++) {
                 for (let x = gx; x < endX; x++) visitedH[y * gw + x] = 1;
               }
@@ -888,12 +894,17 @@ export async function detectWallsFromRasterInk(
             while (endX < gw && endX - gx < maxThickCellsX) {
               let inkCnt = 0;
               for (let y = gy; y < endY; y++) if (isInk(endX, y)) inkCnt++;
-              if (inkCnt / runH >= 0.68) endX++;
+              if (inkCnt / runH >= 0.72) endX++;
               else break;
             }
             const thickCm = (endX - gx) * scaleX;
             const lenCm = runH * scaleY;
-            if (thickCm >= minSolidThickCm && thickCm <= maxWallThickCm && lenCm >= minLenCm) {
+            if (
+              thickCm >= minSolidThickCm &&
+              thickCm <= maxWallThickCm &&
+              lenCm >= minLenCm &&
+              lenCm >= thickCm * minAspectRatio
+            ) {
               for (let y = gy; y < endY; y++) {
                 for (let x = gx; x < endX; x++) visitedV[y * gw + x] = 1;
               }
@@ -993,7 +1004,10 @@ export async function detectWallsFromRasterInk(
         pairThin(vThin, false);
       }
 
-      // --- PASS 3: Deduplicate & Merge Collinear Adjacent Wall Fragments ---
+      // --- PASS 3: Merge Collinear Fragments & Aggressively Suppress Overlapping/Redundant Stubs ---
+      // Sort longest main walls first so short overlapping corner stubs are suppressed cleanly
+      solidWalls.sort((a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h));
+
       const merged: ArchWall[] = [];
       for (const w of solidWalls) {
         const horiz = w.w >= w.h;
@@ -1002,17 +1016,17 @@ export async function detectWallsFromRasterInk(
           if (horiz !== mHoriz) return false;
           if (horiz) {
             return (
-              Math.abs(m.y - w.y) <= 4 &&
-              Math.abs(m.h - w.h) <= 5 &&
-              w.x <= m.x + m.w + 6 &&
-              w.x + w.w >= m.x - 6
+              Math.abs(m.y - w.y) <= 6 &&
+              Math.abs(m.h - w.h) <= 7 &&
+              w.x <= m.x + m.w + 10 &&
+              w.x + w.w >= m.x - 10
             );
           }
           return (
-            Math.abs(m.x - w.x) <= 4 &&
-            Math.abs(m.w - w.w) <= 5 &&
-            w.y <= m.y + m.h + 6 &&
-            w.y + w.h >= m.y - 6
+            Math.abs(m.x - w.x) <= 6 &&
+            Math.abs(m.w - w.w) <= 7 &&
+            w.y <= m.y + m.h + 10 &&
+            w.y + w.h >= m.y - 10
           );
         });
         if (existing) {
@@ -1025,11 +1039,36 @@ export async function detectWallsFromRasterInk(
           existing.w = nx2 - nx1;
           existing.h = ny2 - ny1;
         } else {
-          merged.push({ ...w, id: `ink-wall-${merged.length + 1}` });
+          merged.push({ ...w });
         }
       }
 
-      resolve(merged.slice(0, 140));
+      // Pass 3b: Non-maximum overlap suppression (drop small blocks >= 42% covered by existing longer walls!)
+      merged.sort((a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h));
+      const cleanWalls: ArchWall[] = [];
+      for (const cand of merged) {
+        const candArea = Math.max(1, cand.w * cand.h);
+        const candLen = Math.max(cand.w, cand.h);
+        const candThick = Math.min(cand.w, cand.h);
+        // Reject tiny square-ish leftovers
+        if (candLen < 40 || candLen < candThick * 2.1) continue;
+
+        let coveredArea = 0;
+        for (const kept of cleanWalls) {
+          const ix1 = Math.max(cand.x, kept.x);
+          const iy1 = Math.max(cand.y, kept.y);
+          const ix2 = Math.min(cand.x + cand.w, kept.x + kept.w);
+          const iy2 = Math.min(cand.y + cand.h, kept.y + kept.h);
+          if (ix2 > ix1 && iy2 > iy1) {
+            coveredArea += (ix2 - ix1) * (iy2 - iy1);
+          }
+        }
+        if (coveredArea / candArea >= 0.42) continue;
+
+        cleanWalls.push({ ...cand, id: `ink-wall-${cleanWalls.length + 1}` });
+      }
+
+      resolve(cleanWalls.slice(0, 100));
     };
     img.onerror = () => resolve([]);
     img.src = transparentInkDataUrl;

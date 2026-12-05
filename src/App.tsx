@@ -306,7 +306,11 @@ export default function App() {
       | 'dim_end2'
       | 'wall'
       | 'wall_start'
-      | 'wall_end';
+      | 'wall_end'
+      | 'door'
+      | 'window'
+      | 'window_start'
+      | 'window_end';
     itemId?: string;
     startScreenX: number;
     startScreenY: number;
@@ -316,6 +320,8 @@ export default function App() {
     origItemY: number;
     origW?: number;
     origH?: number;
+    origDoor?: ArchDoor;
+    origWin?: ArchWindow;
     moved: boolean;
   } | null>(null);
 
@@ -881,6 +887,95 @@ export default function App() {
       return best;
     },
     [unit, furniture, vectorUnderlay]
+  );
+
+  // Wall Centerline & Edge Endpoint Snap for Door & Window Placement / Fine-Tuning
+  const findWallOpeningSnap = useCallback(
+    (
+      pt: Point
+    ): {
+      pt: Point;
+      horiz: boolean;
+      wallT: number;
+      snapped: boolean;
+    } => {
+      let bestDist = 26;
+      let bestPt: Point = pt;
+      let bestHoriz = true;
+      let bestThick: number = wallThickness;
+      let snapped = false;
+
+      // 1. Check wall corner endpoints & edge centerpoints first (high priority!)
+      for (const w of unit.walls) {
+        const horiz = w.w >= w.h;
+        const thick = Math.max(8, Math.min(30, Math.round(horiz ? w.h : w.w)));
+        const cy = w.y + w.h / 2;
+        const cx = w.x + w.w / 2;
+        const edgePts: Point[] = horiz
+          ? [
+              { x: w.x, y: cy },
+              { x: w.x + w.w, y: cy },
+              { x: w.x, y: w.y },
+              { x: w.x + w.w, y: w.y },
+              { x: w.x, y: w.y + w.h },
+              { x: w.x + w.w, y: w.y + w.h },
+            ]
+          : [
+              { x: cx, y: w.y },
+              { x: cx, y: w.y + w.h },
+              { x: w.x, y: w.y },
+              { x: w.x + w.w, y: w.y },
+              { x: w.x, y: w.y + w.h },
+              { x: w.x + w.w, y: w.y + w.h },
+            ];
+        for (const ep of edgePts) {
+          const d = Math.hypot(pt.x - ep.x, pt.y - ep.y);
+          if (d < bestDist - 3) {
+            bestDist = d;
+            bestPt = { x: Math.round(ep.x * 2) / 2, y: Math.round(ep.y * 2) / 2 };
+            bestHoriz = horiz;
+            bestThick = thick;
+            snapped = true;
+          }
+        }
+
+        // 2. Check projection onto wall centerline!
+        if (horiz && pt.x >= w.x - 16 && pt.x <= w.x + w.w + 16) {
+          const d = Math.abs(pt.y - cy);
+          if (d < bestDist) {
+            bestDist = d;
+            bestPt = {
+              x: Math.round(Math.max(w.x, Math.min(w.x + w.w, pt.x)) * 2) / 2,
+              y: Math.round(cy * 2) / 2,
+            };
+            bestHoriz = true;
+            bestThick = thick;
+            snapped = true;
+          }
+        } else if (!horiz && pt.y >= w.y - 16 && pt.y <= w.y + w.h + 16) {
+          const d = Math.abs(pt.x - cx);
+          if (d < bestDist) {
+            bestDist = d;
+            bestPt = {
+              x: Math.round(cx * 2) / 2,
+              y: Math.round(Math.max(w.y, Math.min(w.y + w.h, pt.y)) * 2) / 2,
+            };
+            bestHoriz = false;
+            bestThick = thick;
+            snapped = true;
+          }
+        }
+      }
+
+      if (!snapped) {
+        const os = findOsnapPoint(pt, false);
+        if (os) {
+          return { pt: os, horiz: true, wallT: wallThickness, snapped: true };
+        }
+      }
+      return { pt: bestPt, horiz: bestHoriz, wallT: bestThick, snapped };
+    },
+    [unit.walls, wallThickness, findOsnapPoint]
   );
 
   const renderCanvas = useCallback(() => {
@@ -1962,38 +2057,33 @@ export default function App() {
       return;
     }
 
-    // 0b. Draw Solid Architectural Wall or Window (drag to create, OSNAP supported!)
+    // 0b. Draw Solid Architectural Wall or Window (drag to create, Wall Centerline & Edge OSNAP supported!)
     if (toolMode === 'draw_wall' || toolMode === 'place_window') {
-      const snappedPt = findOsnapPoint(rawPt, false) || rawPt;
+      const winSnap =
+        toolMode === 'place_window' ? findWallOpeningSnap(rawPt) : null;
+      const snappedPt =
+        winSnap?.snapped
+          ? winSnap.pt
+          : findOsnapPoint(rawPt, false) || rawPt;
       setDraftWall({
         x1: Math.round(snappedPt.x),
         y1: Math.round(snappedPt.y),
         x2: Math.round(snappedPt.x),
         y2: Math.round(snappedPt.y),
-        thick: wallThickness,
+        thick: winSnap?.snapped ? winSnap.wallT : wallThickness,
         kind: toolMode === 'draw_wall' ? 'wall' : 'window',
       });
       e.currentTarget.setPointerCapture(e.pointerId);
       return;
     }
 
-    // 0c. Place Interactive Door (single click -> auto-aligned 90cm door, clickable to flip hinge/in-out!)
+    // 0c. Place Interactive Door (snaps to wall centerline / edge endpoint, adopts wall thickness & orientation!)
     if (toolMode === 'place_door') {
-      const snappedPt = findOsnapPoint(rawPt, false) || rawPt;
-      const px = Math.round(snappedPt.x);
-      const py = Math.round(snappedPt.y);
-      // Detect nearest wall orientation so door aligns naturally
-      let horizOpening = true;
-      let nearestDist = 45;
-      for (const w of unit.walls) {
-        const cx = w.x + w.w / 2;
-        const cy = w.y + w.h / 2;
-        const d = Math.hypot(px - cx, py - cy);
-        if (d < nearestDist || (px >= w.x - 16 && px <= w.x + w.w + 16 && py >= w.y - 16 && py <= w.y + w.h + 16)) {
-          nearestDist = d;
-          horizOpening = w.w >= w.h;
-        }
-      }
+      const snap = findWallOpeningSnap(rawPt);
+      const px = Math.round(snap.pt.x);
+      const py = Math.round(snap.pt.y);
+      const horizOpening = snap.horiz;
+      const wt = snap.wallT;
       pushHistory();
       const doorW = 90;
       const newDoor: ArchDoor = horizOpening
@@ -2007,8 +2097,8 @@ export default function App() {
             jambAxis: 'x',
             jamb1: px - doorW / 2,
             jamb2: px + doorW / 2,
-            jambPos: py - 6,
-            wallT: 12,
+            jambPos: Math.round(py - wt / 2),
+            wallT: wt,
             ccw: false,
           }
         : {
@@ -2021,14 +2111,14 @@ export default function App() {
             jambAxis: 'y',
             jamb1: py - doorW / 2,
             jamb2: py + doorW / 2,
-            jambPos: px - 6,
-            wallT: 12,
+            jambPos: Math.round(px - wt / 2),
+            wallT: wt,
             ccw: true,
           };
       setDoors((prev) => [...prev, newDoor]);
       setSelectedId(newDoor.id!);
       setToolMode('select');
-      showToast('已放置互動門扇！可於下方切換左開／右開、內推／外開與門寬');
+      showToast('已鎖牆放置互動門扇！可直接拖曳移動，或於下方微調開向、方向與位置');
       return;
     }
 
@@ -2138,6 +2228,47 @@ export default function App() {
           return;
         }
       }
+
+      // 8c. Check Selected Window Endpoint Grips (stretch / shorten window!)
+      const selWin = unit.windows.find((w) => w.id && w.id === selectedId);
+      if (selWin) {
+        const wStart = selWin.horiz
+          ? { x: selWin.x1, y: selWin.y1 + selWin.t / 2 }
+          : { x: selWin.x1 + selWin.t / 2, y: selWin.y1 };
+        const wEnd = selWin.horiz
+          ? { x: selWin.x2, y: selWin.y1 + selWin.t / 2 }
+          : { x: selWin.x1 + selWin.t / 2, y: selWin.y2 };
+        if (Math.hypot(rawPt.x - wStart.x, rawPt.y - wStart.y) <= 15) {
+          dragRef.current = {
+            kind: 'window_start',
+            itemId: selWin.id,
+            startScreenX: e.clientX,
+            startScreenY: e.clientY,
+            origPanX: pan.x,
+            origPanY: pan.y,
+            origItemX: selWin.x1,
+            origItemY: selWin.y1,
+            origWin: { ...selWin },
+            moved: false,
+          };
+          return;
+        }
+        if (Math.hypot(rawPt.x - wEnd.x, rawPt.y - wEnd.y) <= 15) {
+          dragRef.current = {
+            kind: 'window_end',
+            itemId: selWin.id,
+            startScreenX: e.clientX,
+            startScreenY: e.clientY,
+            origPanX: pan.x,
+            origPanY: pan.y,
+            origItemX: selWin.x1,
+            origItemY: selWin.y1,
+            origWin: { ...selWin },
+            moved: false,
+          };
+          return;
+        }
+      }
     }
 
     // 9. Select & Move
@@ -2160,7 +2291,25 @@ export default function App() {
         e.currentTarget.setPointerCapture(e.pointerId);
         return;
       }
-    } else if (hit && (hit.kind === 'dim' || hit.kind === 'door' || hit.kind === 'curved')) {
+    } else if (hit && hit.kind === 'door') {
+      const targetDoor = doors.find((d, i) => (d.id || `door-${i}`) === hit.id);
+      setSelectedId(hit.id);
+      if (targetDoor) {
+        dragRef.current = {
+          kind: 'door',
+          itemId: hit.id,
+          startScreenX: e.clientX,
+          startScreenY: e.clientY,
+          origPanX: pan.x,
+          origPanY: pan.y,
+          origItemX: targetDoor.hx,
+          origItemY: targetDoor.hy,
+          origDoor: { ...targetDoor },
+          moved: false,
+        };
+      }
+      return;
+    } else if (hit && (hit.kind === 'dim' || hit.kind === 'curved')) {
       setSelectedId(hit.id);
       return;
     } else if (hit && hit.kind === 'furniture') {
@@ -2205,7 +2354,22 @@ export default function App() {
     }
 
     if (hit && hit.kind === 'window') {
+      const targetWin = unit.windows.find((w) => w.id === hit.id);
       setSelectedId(hit.id);
+      if (targetWin) {
+        dragRef.current = {
+          kind: 'window',
+          itemId: hit.id,
+          startScreenX: e.clientX,
+          startScreenY: e.clientY,
+          origPanX: pan.x,
+          origPanY: pan.y,
+          origItemX: targetWin.x1,
+          origItemY: targetWin.y1,
+          origWin: { ...targetWin },
+          moved: false,
+        };
+      }
       return;
     }
 
@@ -2279,11 +2443,19 @@ export default function App() {
       const wp = screenToWorld(e.clientX, e.clientY);
       if (isDraftingTool) {
         setHoverWorldPt(wp);
-        setOsnapPoint(findOsnapPoint(wp, toolMode === 'measure'));
+        if (toolMode === 'place_door' || toolMode === 'place_window') {
+          const ws = findWallOpeningSnap(wp);
+          setOsnapPoint(ws.snapped ? ws.pt : null);
+        } else {
+          setOsnapPoint(findOsnapPoint(wp, toolMode === 'measure'));
+        }
       }
 
       if (draftWall) {
-        const snapped = findOsnapPoint(wp, false) || wp;
+        const snapped =
+          draftWall.kind === 'window'
+            ? findWallOpeningSnap(wp).pt
+            : findOsnapPoint(wp, false) || wp;
         setDraftWall((prev) =>
           prev
             ? { ...prev, x2: Math.round(snapped.x), y2: Math.round(snapped.y) }
@@ -2401,6 +2573,68 @@ export default function App() {
             return { ...w, w: Math.max(15, ow + dxW) };
           }
           return { ...w, h: Math.max(15, oh + dyW) };
+        }),
+      }));
+      return;
+    }
+
+    if (dr.kind === 'door' && dr.itemId && dr.origDoor) {
+      if (!dr.moved && Math.hypot(dxScreen, dyScreen) > 2) {
+        dr.moved = true;
+        pushHistory();
+      }
+      const dxW = Math.round((dxScreen / scale) * 2) / 2;
+      const dyW = Math.round((dyScreen / scale) * 2) / 2;
+      const od = dr.origDoor;
+      setDoors((prev) =>
+        prev.map((d, i) => {
+          if ((d.id || `door-${i}`) !== dr.itemId) return d;
+          return {
+            ...d,
+            hx: Math.round(od.hx + dxW),
+            hy: Math.round(od.hy + dyW),
+            jamb1: Math.round(od.jamb1 + (od.jambAxis === 'x' ? dxW : dyW)),
+            jamb2: Math.round(od.jamb2 + (od.jambAxis === 'x' ? dxW : dyW)),
+            jambPos: Math.round(od.jambPos + (od.jambAxis === 'x' ? dyW : dxW)),
+          };
+        })
+      );
+      return;
+    }
+
+    if (
+      (dr.kind === 'window' || dr.kind === 'window_start' || dr.kind === 'window_end') &&
+      dr.itemId &&
+      dr.origWin
+    ) {
+      if (!dr.moved && Math.hypot(dxScreen, dyScreen) > 2) {
+        dr.moved = true;
+        pushHistory();
+      }
+      const dxW = Math.round((dxScreen / scale) * 2) / 2;
+      const dyW = Math.round((dyScreen / scale) * 2) / 2;
+      const ow = dr.origWin;
+      updateCurrentUnit((u) => ({
+        ...u,
+        windows: u.windows.map((win) => {
+          if (win.id !== dr.itemId) return win;
+          if (dr.kind === 'window') {
+            return {
+              ...win,
+              x1: Math.round(ow.x1 + dxW),
+              y1: Math.round(ow.y1 + dyW),
+              x2: Math.round(ow.x2 + dxW),
+              y2: Math.round(ow.y2 + dyW),
+            };
+          }
+          if (dr.kind === 'window_start') {
+            return ow.horiz
+              ? { ...win, x1: Math.min(ow.x2 - 20, Math.round(ow.x1 + dxW)) }
+              : { ...win, y1: Math.min(ow.y2 - 20, Math.round(ow.y1 + dyW)) };
+          }
+          return ow.horiz
+            ? { ...win, x2: Math.max(ow.x1 + 20, Math.round(ow.x2 + dxW)) }
+            : { ...win, y2: Math.max(ow.y1 + 20, Math.round(ow.y2 + dyW)) };
         }),
       }));
       return;
@@ -2767,6 +3001,57 @@ export default function App() {
         w.id === selectedWall.id ? { ...w, ...patch } : w
       ),
     }));
+  };
+
+  const updateSelectedWindow = (updater: (w: ArchWindow) => ArchWindow) => {
+    if (!selectedWindow?.id) return;
+    setIsDirty(true);
+    updateCurrentUnit((u) => ({
+      ...u,
+      windows: u.windows.map((win) =>
+        win.id === selectedWindow.id ? updater(win) : win
+      ),
+    }));
+  };
+
+  const rotateSelectedDoor90 = () => {
+    if (!selectedDoor) return;
+    updateSelectedDoor((d) => {
+      const cx =
+        d.jambAxis === 'x'
+          ? (d.jamb1 + d.jamb2) / 2
+          : d.jambPos + d.wallT / 2;
+      const cy =
+        d.jambAxis === 'x'
+          ? d.jambPos + d.wallT / 2
+          : (d.jamb1 + d.jamb2) / 2;
+      if (d.jambAxis === 'x') {
+        return {
+          ...d,
+          jambAxis: 'y',
+          hx: Math.round(cx),
+          hy: Math.round(cy - d.w / 2),
+          jamb1: Math.round(cy - d.w / 2),
+          jamb2: Math.round(cy + d.w / 2),
+          jambPos: Math.round(cx - d.wallT / 2),
+          startDeg: 90,
+          endDeg: 0,
+          ccw: true,
+        };
+      }
+      return {
+        ...d,
+        jambAxis: 'x',
+        hx: Math.round(cx - d.w / 2),
+        hy: Math.round(cy),
+        jamb1: Math.round(cx - d.w / 2),
+        jamb2: Math.round(cx + d.w / 2),
+        jambPos: Math.round(cy - d.wallT / 2),
+        startDeg: 0,
+        endDeg: 90,
+        ccw: false,
+      };
+    });
   };
 
   const deleteSelected = () => {
@@ -4465,36 +4750,81 @@ export default function App() {
             </div>
           )}
 
-          {/* BOTTOM-CENTER FLOATING PROPERTY PANEL: INTERACTIVE DOOR DIRECTION & WIDTH */}
+          {/* BOTTOM-CENTER FLOATING PROPERTY PANEL: INTERACTIVE DOOR DIRECTION, WIDTH & POSITION NUDGE */}
           {selectedDoor && viewMode !== 'iso' && (
-            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-white/96 backdrop-blur-md border border-[#D8CEBE] rounded-2xl shadow-xl px-4 py-2.5 flex flex-wrap items-center gap-2.5 text-xs max-w-[94%] z-20">
-              <span className="font-bold text-[#246D8A]">門扇開向設定</span>
+            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-white/96 backdrop-blur-md border border-[#D8CEBE] rounded-2xl shadow-xl px-3.5 py-2 flex flex-wrap items-center justify-center gap-2 text-xs max-w-[95%] z-20">
+              <span className="font-bold text-[#246D8A]">門扇設定</span>
               <button
                 onClick={() => updateSelectedDoor(flipDoorHinge)}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
+                className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
               >
                 <FlipHorizontal2 className="w-3.5 h-3.5" />
-                切換左開／右開
+                左／右開
               </button>
               <button
                 onClick={() => updateSelectedDoor(flipDoorSwingInOut)}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
+                className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
               >
                 <FlipVertical2 className="w-3.5 h-3.5" />
-                切換內推／外開
+                內／外開
+              </button>
+              <button
+                onClick={rotateSelectedDoor90}
+                className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
+                title="切換橫牆／直牆方向"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+                橫／直
               </button>
               <label className="flex items-center gap-1 text-[#5B5045]">
-                門寬 (cm)
+                門寬
                 <FreeNumberInput
                   value={selectedDoor.w}
                   min={50}
                   max={160}
                   onCommit={(val) =>
-                    updateSelectedDoor((d) => ({ ...d, w: Math.max(50, val) }))
+                    updateSelectedDoor((d) => {
+                      const nextW = Math.max(50, val);
+                      return {
+                        ...d,
+                        w: nextW,
+                        jamb2: d.jamb1 + nextW,
+                      };
+                    })
                   }
-                  className="w-14 px-1.5 py-0.5 rounded-lg border border-[#D8CEBE] font-mono text-center bg-[#FAF8F4]"
+                  className="w-12 px-1.5 py-0.5 rounded-lg border border-[#D8CEBE] font-mono text-center bg-[#FAF8F4]"
                 />
               </label>
+              <div
+                className="flex items-center gap-0.5 bg-[#EFEAE0] p-0.5 rounded-xl border border-[#DFD6C7]"
+                title="每次精準微調 1 cm（也可直接拖曳門扇移動）"
+              >
+                {(
+                  [
+                    { dx: -1, dy: 0, label: '←' },
+                    { dx: 0, dy: -1, label: '↑' },
+                    { dx: 0, dy: 1, label: '↓' },
+                    { dx: 1, dy: 0, label: '→' },
+                  ] as const
+                ).map((n) => (
+                  <button
+                    key={n.label}
+                    onClick={() =>
+                      updateSelectedDoor((d) => ({
+                        ...d,
+                        hx: d.hx + n.dx,
+                        hy: d.hy + n.dy,
+                        jamb1: d.jamb1 + (d.jambAxis === 'x' ? n.dx : n.dy),
+                        jamb2: d.jamb2 + (d.jambAxis === 'x' ? n.dx : n.dy),
+                        jambPos: d.jambPos + (d.jambAxis === 'x' ? n.dy : n.dx),
+                      }))
+                    }
+                    className="w-6 h-6 rounded-lg bg-white hover:bg-[#FAF7F2] font-bold cursor-pointer"
+                  >
+                    {n.label}
+                  </button>
+                ))}
+              </div>
               <button
                 onClick={deleteSelected}
                 className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
@@ -4574,20 +4904,82 @@ export default function App() {
             );
           })()}
 
-          {selectedWindow && viewMode !== 'iso' && (
-            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-white/96 backdrop-blur-md border border-[#D8CEBE] rounded-2xl shadow-xl px-4 py-2 flex items-center gap-3 text-xs z-20">
-              <span className="font-bold text-[#2A241F]">
-                標準窗戶 ({Math.round(Math.hypot(selectedWindow.x2 - selectedWindow.x1, selectedWindow.y2 - selectedWindow.y1))} cm)
-              </span>
-              <button
-                onClick={deleteSelected}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 font-bold cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                刪除
-              </button>
-            </div>
-          )}
+          {selectedWindow && viewMode !== 'iso' && (() => {
+            const winLen = Math.round(
+              selectedWindow.horiz
+                ? Math.abs(selectedWindow.x2 - selectedWindow.x1)
+                : Math.abs(selectedWindow.y2 - selectedWindow.y1)
+            );
+            return (
+              <div className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-white/96 backdrop-blur-md border border-[#D8CEBE] rounded-2xl shadow-xl px-3.5 py-2 flex flex-wrap items-center justify-center gap-2 text-xs max-w-[95%] z-20">
+                <span className="font-bold text-[#4B6B7A]">窗戶微調</span>
+                <label className="flex items-center gap-1 text-[#5B5045]">
+                  寬
+                  <FreeNumberInput
+                    value={winLen}
+                    min={20}
+                    max={1000}
+                    onCommit={(val) =>
+                      updateSelectedWindow((win) =>
+                        win.horiz
+                          ? { ...win, x2: win.x1 + Math.max(20, val) }
+                          : { ...win, y2: win.y1 + Math.max(20, val) }
+                      )
+                    }
+                    className="w-14 px-1.5 py-0.5 rounded-lg border border-[#D8CEBE] font-mono text-center bg-[#FAF8F4]"
+                  />
+                </label>
+                <label className="flex items-center gap-1 text-[#5B5045]">
+                  厚
+                  <FreeNumberInput
+                    value={Math.round(selectedWindow.t)}
+                    min={6}
+                    max={40}
+                    onCommit={(val) =>
+                      updateSelectedWindow((win) => ({ ...win, t: Math.max(6, val) }))
+                    }
+                    className="w-12 px-1.5 py-0.5 rounded-lg border border-[#D8CEBE] font-mono text-center bg-[#FAF8F4]"
+                  />
+                </label>
+                <div
+                  className="flex items-center gap-0.5 bg-[#EFEAE0] p-0.5 rounded-xl border border-[#DFD6C7]"
+                  title="每次精準微調 1 cm（也可直接拖曳窗身或兩端圓點）"
+                >
+                  {(
+                    [
+                      { dx: -1, dy: 0, label: '←' },
+                      { dx: 0, dy: -1, label: '↑' },
+                      { dx: 0, dy: 1, label: '↓' },
+                      { dx: 1, dy: 0, label: '→' },
+                    ] as const
+                  ).map((n) => (
+                    <button
+                      key={n.label}
+                      onClick={() =>
+                        updateSelectedWindow((win) => ({
+                          ...win,
+                          x1: win.x1 + n.dx,
+                          y1: win.y1 + n.dy,
+                          x2: win.x2 + n.dx,
+                          y2: win.y2 + n.dy,
+                        }))
+                      }
+                      className="w-6 h-6 rounded-lg bg-white hover:bg-[#FAF7F2] font-bold cursor-pointer"
+                    >
+                      {n.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  onClick={deleteSelected}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 font-bold cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  刪除
+                </button>
+              </div>
+            );
+          })()}
 
           {/* BOTTOM-CENTER FLOATING PROPERTY PANEL: EDITABLE DIMENSION LINE */}
           {selectedDim && viewMode !== 'iso' && (

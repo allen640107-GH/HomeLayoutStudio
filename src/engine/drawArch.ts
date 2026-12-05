@@ -967,6 +967,26 @@ export function render2DScene(p: Render2DParams) {
       } else {
         ctx.strokeRect(win.x1 - 3, win.y1 - 3, win.t + 6, win.y2 - win.y1 + 6);
       }
+      ctx.setLineDash([]);
+      // Draggable endpoint handles to resize window cleanly on wall!
+      const wPts = win.horiz
+        ? [
+            { x: win.x1, y: win.y1 + win.t / 2 },
+            { x: win.x2, y: win.y1 + win.t / 2 },
+          ]
+        : [
+            { x: win.x1 + win.t / 2, y: win.y1 },
+            { x: win.x1 + win.t / 2, y: win.y2 },
+          ];
+      wPts.forEach((pt) => {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = '#1E82A0';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
       ctx.restore();
     }
   });
