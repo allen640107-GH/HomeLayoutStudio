@@ -481,6 +481,7 @@ function drawCNSDoor(
 ) {
   ctx.save();
   const doorType = d.doorType || 'swing';
+  const leafT = 5; // Unified thickness for BOTH door jamb & door leaf (門框與門片等寬對齊)
 
   // --- 1. SLIDING DOOR (橫／直雙向支援，單片滑門＋透明門洞露地坪＋滑向箭頭) ---
   if (doorType === 'sliding') {
@@ -498,10 +499,10 @@ function drawCNSDoor(
     }
 
     // Transparent opening (no opaque white fill — floor material shows right through!)
-    // Left & right jamb blocks (matches swing/double door jamb styling)
+    // Left & right jamb blocks (exact same width as leafT)
     ctx.fillStyle = isSelected ? '#1E82A0' : d.entry ? '#5E4632' : '#7D6650';
-    ctx.fillRect(0, 0, 4, t);
-    ctx.fillRect(len - 4, 0, 4, t);
+    ctx.fillRect(0, 0, leafT, t);
+    ctx.fillRect(len - leafT, 0, leafT, t);
 
     // Subtle dashed center track guide line across the transparent opening
     ctx.strokeStyle = isSelected
@@ -510,21 +511,20 @@ function drawCNSDoor(
     ctx.lineWidth = isSelected ? 1.5 : 1.1;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
-    ctx.moveTo(4, t / 2);
-    ctx.lineTo(len - 4, t / 2);
+    ctx.moveTo(leafT, t / 2);
+    ctx.lineTo(len - leafT, t / 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
     // Single architectural sliding door leaf (slightly ajar to show track & transparent floor)
-    const innerW = Math.max(24, len - 8);
+    const innerW = Math.max(24, len - leafT * 2);
     const leafW = innerW * 0.76;
-    const leafH = 5.2;
-    const leafX = d.ccw ? len - 4 - leafW : 4;
-    const leafY = t / 2 - leafH / 2;
+    const leafX = d.ccw ? len - leafT - leafW : leafT;
+    const leafY = t / 2 - leafT / 2;
 
     if (showShadows) setShadow(ctx, 4, 1, 2, 0.22);
     ctx.fillStyle = isSelected ? '#2C8EB0' : d.entry ? '#7B5B3E' : '#C9AA85';
-    roundRect(ctx, leafX, leafY, leafW, leafH, 1.5);
+    roundRect(ctx, leafX, leafY, leafW, leafT, 1.5);
     ctx.fill();
     noShadow(ctx);
     ctx.strokeStyle = isSelected ? '#0F5266' : '#4A3A2C';
@@ -556,17 +556,17 @@ function drawCNSDoor(
     const isH = d.jambAxis === 'x';
     const j1 = Math.min(d.jamb1, d.jamb2);
     const j2 = Math.max(d.jamb1, d.jamb2);
-    const halfW = Math.max(25, (j2 - j1) / 2);
+    const halfW = Math.max(20, (j2 - j1 - leafT) / 2);
     const swingOut = d.endDeg === 270 || d.endDeg === 180;
 
-    // Jambs
+    // Jambs (exact same width as leafT = 5)
     ctx.fillStyle = isSelected ? '#1E82A0' : d.entry ? '#5E4632' : '#7D6650';
     if (isH) {
-      ctx.fillRect(j1, d.jambPos, 4, d.wallT);
-      ctx.fillRect(j2 - 4, d.jambPos, 4, d.wallT);
+      ctx.fillRect(j1, d.jambPos, leafT, d.wallT);
+      ctx.fillRect(j2 - leafT, d.jambPos, leafT, d.wallT);
     } else {
-      ctx.fillRect(d.jambPos, j1, d.wallT, 4);
-      ctx.fillRect(d.jambPos, j2 - 4, d.wallT, 4);
+      ctx.fillRect(d.jambPos, j1, d.wallT, leafT);
+      ctx.fillRect(d.jambPos, j2 - leafT, d.wallT, leafT);
     }
 
     const drawLeaf = (hx: number, hy: number, sDeg: number, eDeg: number, ccw: boolean) => {
@@ -580,7 +580,7 @@ function drawCNSDoor(
       ctx.lineWidth = isSelected ? 2 : 1.2;
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
-      ctx.arc(hx, hy, halfW - 3, r1, r2, ccw);
+      ctx.arc(hx, hy, halfW, r1, r2, ccw);
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -589,7 +589,7 @@ function drawCNSDoor(
       ctx.rotate(r2);
       if (showShadows) setShadow(ctx, 4, 1, 2, 0.22);
       ctx.fillStyle = isSelected ? '#2C8EB0' : d.entry ? '#7B5B3E' : '#C9AA85';
-      roundRect(ctx, 0, -2.5, halfW - 3, 5, 1.5);
+      roundRect(ctx, 0, -leafT / 2, halfW, leafT, 1.5);
       ctx.fill();
       noShadow(ctx);
       ctx.strokeStyle = isSelected ? '#0F5266' : '#4A3A2C';
@@ -598,28 +598,41 @@ function drawCNSDoor(
       ctx.restore();
     };
 
+    // Align each leaf hinge strictly to the exact center of its jamb (j1 + leafT/2, j2 - leafT/2)
     if (isH) {
       const hy = swingOut ? d.jambPos : d.jambPos + d.wallT;
-      drawLeaf(j1, hy, 0, swingOut ? 270 : 90, swingOut);
-      drawLeaf(j2, hy, 180, swingOut ? 270 : 90, !swingOut);
+      drawLeaf(j1 + leafT / 2, hy, 0, swingOut ? 270 : 90, swingOut);
+      drawLeaf(j2 - leafT / 2, hy, 180, swingOut ? 270 : 90, !swingOut);
     } else {
       const hx = swingOut ? d.jambPos : d.jambPos + d.wallT;
-      drawLeaf(hx, j1, 90, swingOut ? 180 : 0, !swingOut);
-      drawLeaf(hx, j2, 270, swingOut ? 180 : 0, swingOut);
+      drawLeaf(hx, j1 + leafT / 2, 90, swingOut ? 180 : 0, !swingOut);
+      drawLeaf(hx, j2 - leafT / 2, 270, swingOut ? 180 : 0, swingOut);
     }
     ctx.restore();
     return;
   }
 
   // --- 3. STANDARD SINGLE SWING DOOR (單開門) ---
+  const isH = d.jambAxis === 'x';
+  const j1 = Math.min(d.jamb1, d.jamb2);
+  const j2 = Math.max(d.jamb1, d.jamb2);
   ctx.fillStyle = isSelected ? '#1E82A0' : d.entry ? '#5E4632' : '#7D6650';
-  if (d.jambAxis === 'x') {
-    ctx.fillRect(d.jamb1, d.jambPos, 4, d.wallT);
-    ctx.fillRect(d.jamb2 - 4, d.jambPos, 4, d.wallT);
+  if (isH) {
+    ctx.fillRect(j1, d.jambPos, leafT, d.wallT);
+    ctx.fillRect(j2 - leafT, d.jambPos, leafT, d.wallT);
   } else {
-    ctx.fillRect(d.jambPos, d.jamb1, d.wallT, 4);
-    ctx.fillRect(d.jambPos, d.jamb2 - 4, d.wallT, 4);
+    ctx.fillRect(d.jambPos, j1, d.wallT, leafT);
+    ctx.fillRect(d.jambPos, j2 - leafT, d.wallT, leafT);
   }
+
+  // Align hinge strictly to the centerline of the hinge-side jamb so leaf & jamb are 100% flush!
+  const hingeAtJ1 = isH
+    ? Math.abs(d.hx - j1) <= Math.abs(d.hx - j2)
+    : Math.abs(d.hy - j1) <= Math.abs(d.hy - j2);
+  const renderHx = isH ? (hingeAtJ1 ? j1 + leafT / 2 : j2 - leafT / 2) : d.hx;
+  const renderHy = isH ? d.hy : hingeAtJ1 ? j1 + leafT / 2 : j2 - leafT / 2;
+  const leafLen = Math.max(16, j2 - j1 - leafT);
+
   const rad1 = (d.startDeg * Math.PI) / 180;
   const rad2 = (d.endDeg * Math.PI) / 180;
   ctx.strokeStyle = isSelected
@@ -630,16 +643,16 @@ function drawCNSDoor(
   ctx.lineWidth = isSelected ? 2 : 1.25;
   ctx.setLineDash([5, 4]);
   ctx.beginPath();
-  ctx.arc(d.hx, d.hy, d.w - 4, rad1, rad2, !!d.ccw);
+  ctx.arc(renderHx, renderHy, leafLen, rad1, rad2, !!d.ccw);
   ctx.stroke();
   ctx.setLineDash([]);
 
   ctx.save();
-  ctx.translate(d.hx, d.hy);
+  ctx.translate(renderHx, renderHy);
   ctx.rotate(rad2);
   if (showShadows) setShadow(ctx, 4, 1, 2, 0.22);
   ctx.fillStyle = isSelected ? '#2C8EB0' : d.entry ? '#7B5B3E' : '#C9AA85';
-  roundRect(ctx, 0, -2.5, d.w - 4, 5, 1.5);
+  roundRect(ctx, 0, -leafT / 2, leafLen, leafT, 1.5);
   ctx.fill();
   noShadow(ctx);
   ctx.strokeStyle = isSelected ? '#0F5266' : '#4A3A2C';
