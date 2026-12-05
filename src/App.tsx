@@ -470,8 +470,9 @@ export default function App() {
     });
   }, [updateCurrentUnit]);
 
-  const switchUnit = (nextId: string) => {
-    const next = units.find((u) => u.id === nextId);
+  const switchUnit = (nextId: string, sourceUnits?: UnitPreset[]) => {
+    const list = sourceUnits || units;
+    const next = list.find((u) => u.id === nextId);
     if (!next) return;
     setUnitId(nextId);
     setUnitMenuOpen(false);
@@ -721,8 +722,32 @@ export default function App() {
   const handleNewBlankProject = () => {
     const name = window.prompt('請輸入新專案名稱：', '我的居家配置專案');
     if (name === null) return;
-    setUnitId('CUSTOM');
-    setProjectName(name.trim() || '未命名專案');
+    const cleanName = name.trim() || '未命名專案';
+    const freshUnit: UnitPreset = {
+      id: 'CUSTOM',
+      projectId: 'proj-custom',
+      code: '戶型 1',
+      name: '空白戶型 1',
+      subtitle: '全新空白畫布（可點編輯修改名稱）',
+      pingSummary: '自訂戶型・1:1 公分畫布',
+      W: 1000,
+      H: 760,
+      interior: { x: 40, y: 40, w: 920, h: 680 },
+      roomZones: [],
+      tiles: [],
+      walls: [],
+      columns: [],
+      shafts: [],
+      windows: [],
+      doors: [],
+      labels: [],
+      dims: [],
+      sampleFurniture: [],
+      sampleCurvedCabinets: [],
+    };
+    setUnits([freshUnit]);
+    setUnitId(freshUnit.id);
+    setProjectName(cleanName);
     setViewMode('studio3d');
     setFurniture([]);
     setCurvedCabinets([]);
@@ -732,14 +757,20 @@ export default function App() {
     setRoomMaterials({});
     setCustomPatches([]);
     setCustomInk(null);
+    setVectorUnderlay(null);
+    setDraftPatch(null);
+    setDraftPolyline([]);
+    setMeasurePts([]);
+    setCalibratePts([]);
     setHistory([]);
     setSelectedId(null);
     setZoom(1);
     setPan({ x: 0, y: 0 });
     setFileMenuOpen(false);
+    setUnitMenuOpen(false);
     setShowStartHub(false);
     setIsDirty(false);
-    showToast('已建立空白專案！可上傳客戶墨線圖或直接開始繪製配置');
+    showToast(`已建立全新空白專案「${cleanName}」！戶型清單已清空，可直接匯入圖面或繪製配置`);
   };
 
   const handleSaveProjectFile = async () => {
@@ -6505,7 +6536,13 @@ export default function App() {
             projectFileInputRef.current?.click();
           }}
           onOpenSample={(id) => {
-            switchUnit(id);
+            const restored = UNIT_PRESETS.map((u) => ({
+              ...u,
+              walls: u.walls.map((w) => ({ ...w })),
+              windows: u.windows.map((win) => ({ ...win })),
+            }));
+            setUnits(restored);
+            switchUnit(id, restored);
             setShowStartHub(false);
             setIsDirty(false);
           }}
