@@ -43,6 +43,10 @@ import { ExportModal } from './components/ExportModal';
 import { FreeNumberInput } from './components/FreeNumberInput';
 import { FurnitureThumb } from './components/FurnitureThumb';
 import { HelpModal } from './components/HelpModal';
+import {
+  SmartGuideBubble,
+  type SmartGuideTip,
+} from './components/SmartGuideBubble';
 import { SplashLoader } from './components/SplashLoader';
 import { StartHubModal } from './components/StartHubModal';
 import { StudioLogo } from './components/StudioLogo';
@@ -271,6 +275,14 @@ export default function App() {
 
   const [showDims, setShowDims] = useState<boolean>(true);
   const [showShadows, setShowShadows] = useState<boolean>(true);
+  const [showSmartGuide, setShowSmartGuide] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('planflow_smart_guide_enabled');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
   const [showClearance, setShowClearance] = useState<boolean>(false);
   const [snapToWalls, setSnapToWalls] = useState<boolean>(true);
 
@@ -3445,6 +3457,249 @@ export default function App() {
           ? APPLIANCE_SWATCHES
           : WOOD_SWATCHES;
 
+  const toggleSmartGuide = (enabled: boolean) => {
+    setShowSmartGuide(enabled);
+    try {
+      localStorage.setItem('planflow_smart_guide_enabled', enabled ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  };
+
+  // Context-Aware Smart Next-Step Assistant (100% client-side, instant, zero API cost)
+  const smartGuideTip: SmartGuideTip | null = useMemo(() => {
+    if (!showSmartGuide) return null;
+
+    // 1. Active 2.5D mode
+    if (viewMode === 'iso') {
+      return {
+        badge: '智慧引導・2.5D 立體模型屋',
+        message: '可點「換一面」四向旋轉檢視 Low-Poly 立體空間，或返回 2D 繼續微調配置。',
+        actions: [
+          {
+            label: '↻ 換一面',
+            primary: true,
+            onClick: () => setIsoQuarter((q) => (q + 1) % 4),
+          },
+          {
+            label: '返回 2D 編輯',
+            onClick: () => setViewMode('studio3d'),
+          },
+        ],
+      };
+    }
+
+    // 2. Active specialized drafting tools -> immediate step-by-step cue
+    if (toolMode === 'draw_wall') {
+      return {
+        badge: '下一步提示・畫實牆',
+        message: `按住拖曳拉出水平／垂直實牆（目前厚 ${wallThickness} cm），完成後可點牆線拉兩端微調。`,
+        actions: [
+          { label: '切回選取', onClick: () => setToolMode('select') },
+        ],
+      };
+    }
+    if (toolMode === 'place_door') {
+      return {
+        badge: '下一步提示・放互動門',
+        message: '靠近牆線中心或端點會自動吸附，點一下即放置門扇，並可切換左／右／內／外開。',
+        actions: [
+          { label: '切回選取', onClick: () => setToolMode('select') },
+        ],
+      };
+    }
+    if (toolMode === 'place_window') {
+      return {
+        badge: '下一步提示・放窗戶',
+        message: '沿著牆線中心按住拖曳即可建立標準雙線玻璃窗，完成後可拉兩端伸縮。',
+        actions: [
+          { label: '切回選取', onClick: () => setToolMode('select') },
+        ],
+      };
+    }
+    if (toolMode === 'measure') {
+      return {
+        badge: '下一步提示・CAD 鎖點量尺',
+        message: '靠近牆角或家具端點會亮起橘金色鎖點，依序點擊起點與終點建立可編輯尺寸線。',
+        actions: [
+          { label: '完成量尺', onClick: () => setToolMode('select') },
+        ],
+      };
+    }
+    if (toolMode === 'magic_floor' || toolMode === 'magic_tile') {
+      return {
+        badge: '下一步提示・魔術填地坪',
+        message: '點一下房間空白處即建立可調節點多邊形地坪（拖白點改範圍、點綠＋新增節點）。',
+        actions: [
+          { label: '切回選取', onClick: () => setToolMode('select') },
+        ],
+      };
+    }
+    if (toolMode === 'floor_patch') {
+      return {
+        badge: '下一步提示・獨立分區地坪',
+        message: '拖曳拉框建立獨立分區（如玄關落塵區），此區塊不會被全局全室地坪設定覆蓋。',
+        actions: [
+          { label: '切回選取', onClick: () => setToolMode('select') },
+        ],
+      };
+    }
+    if (toolMode === 'calibrate') {
+      return null; // Calibration bar already shows top-center guidance
+    }
+
+    // 3. Context-aware workflow stage prediction
+    const isBlankCustom =
+      unit.id === 'CUSTOM' || unit.projectId === 'proj-custom';
+    const customWalls = unit.walls.filter((w) => !!w.id);
+    const hasUnlockedWalls = customWalls.some((w) => !w.locked);
+    const hasUnlockedPatches = customPatches.some((p) => !p.locked);
+
+    if (
+      isBlankCustom &&
+      !customInk &&
+      !vectorUnderlay &&
+      unit.walls.length === 0 &&
+      furniture.length === 0
+    ) {
+      return {
+        badge: '智慧引導・步驟 1 開始繪製',
+        message:
+          '可匯入單戶 CAD (.dxf)／向量 PDF／黑白圖片自動轉牆，或直接用「畫實牆」拉出格局！',
+        actions: [
+          {
+            label: '匯入 DXF / PDF / 圖檔',
+            primary: true,
+            onClick: () => inkFileInputRef.current?.click(),
+          },
+          {
+            label: '畫實牆',
+            onClick: () => setToolMode('draw_wall'),
+          },
+        ],
+      };
+    }
+
+    if (customInk && unit.walls.length === 0) {
+      return {
+        badge: '智慧引導・步驟 2 校準與偵測牆線',
+        message:
+          '墨線底圖已就緒！建議先用「1:1 校準」對齊實寸，再點「自動偵測牆體」即可啟用貼牆吸附與 2.5D。',
+        actions: [
+          {
+            label: '1:1 校準',
+            onClick: () => {
+              setToolMode('calibrate');
+              setCalibratePts([]);
+            },
+          },
+          {
+            label: '自動偵測牆體',
+            primary: true,
+            onClick: handleAutoDetectInkWalls,
+          },
+        ],
+      };
+    }
+
+    if (hasUnlockedWalls && customPatches.length === 0) {
+      return {
+        badge: '智慧引導・步驟 3 鎖定牆線並填地坪',
+        message:
+          '牆線已建立！微調貼合後建議先「鎖定全部牆線」避免誤觸，接著用魔術棒填入木地板或磁磚。',
+        actions: [
+          {
+            label: '🔒 鎖定全部牆線',
+            primary: true,
+            onClick: () => {
+              updateCurrentUnit((u) => ({
+                ...u,
+                walls: u.walls.map((w) => (w.id ? { ...w, locked: true } : w)),
+              }));
+              setSelectedId(null);
+              showToast('已鎖定全部自建牆線！');
+            },
+          },
+          {
+            label: '魔術填木紋',
+            onClick: () => setToolMode('magic_floor'),
+          },
+        ],
+      };
+    }
+
+    if (hasUnlockedPatches) {
+      return {
+        badge: '智慧引導・步驟 4 鎖定地坪防誤觸',
+        message:
+          '拖曳白色節點或點綠色「＋」新增節點來貼合房間，調好後建議先鎖定地坪再擺放家具！',
+        actions: [
+          {
+            label: '🔒 鎖定全部地坪',
+            primary: true,
+            onClick: () => {
+              setCustomPatches((prev) => prev.map((p) => ({ ...p, locked: true })));
+              setSelectedId(null);
+              showToast('已鎖定全部地坪圖塊，可以安心擺放家具了！');
+            },
+          },
+        ],
+      };
+    }
+
+    if (furniture.length < 3) {
+      return {
+        badge: '智慧引導・擺放家具與門窗',
+        message:
+          '空間結構已就緒！可點右側圖塊庫放置沙發、餐桌與床組（靠牆自動吸附），或補放互動門窗。',
+        actions: [
+          {
+            label: '放互動門',
+            onClick: () => setToolMode('place_door'),
+          },
+          {
+            label: 'CAD 量尺',
+            onClick: () => {
+              setToolMode('measure');
+              setMeasurePts([]);
+            },
+          },
+        ],
+      };
+    }
+
+    return {
+      badge: '智慧引導・風格切換與成品輸出',
+      message:
+        '配置完成度很高了！建議切到「2.5D」檢查立體空間，或點「匯出」開啟無縫牆體全局預覽。',
+      actions: [
+        {
+          label: '🏠 2.5D 檢視',
+          onClick: () => setViewMode('iso'),
+        },
+        {
+          label: '全局匯出預覽',
+          primary: true,
+          onClick: () => setShowExportModal(true),
+        },
+      ],
+    };
+  }, [
+    showSmartGuide,
+    viewMode,
+    toolMode,
+    wallThickness,
+    unit.id,
+    unit.projectId,
+    unit.walls,
+    customInk,
+    vectorUnderlay,
+    customPatches,
+    furniture.length,
+    updateCurrentUnit,
+    showToast,
+  ]);
+
   // Shared Tool Panel JSX
   const renderToolPanelContent = () => (
     <div className="flex flex-col gap-2.5">
@@ -4034,6 +4289,15 @@ export default function App() {
             className="accent-[#2A241F]"
           />
         </label>
+        <label className="flex items-center justify-between cursor-pointer">
+          <span className="font-semibold">顯示智慧引導</span>
+          <input
+            type="checkbox"
+            checked={showSmartGuide}
+            onChange={(e) => toggleSmartGuide(e.target.checked)}
+            className="accent-[#2A241F]"
+          />
+        </label>
       </div>
     </div>
   );
@@ -4568,6 +4832,17 @@ export default function App() {
                 : 'cursor-crosshair'
             }`}
           />
+
+          {/* SMART CONTEXTUAL NEXT-STEP GUIDE BUBBLE (User can dismiss or re-enable in Left Panel!) */}
+          {smartGuideTip && !showStartHub && !showSplash && (
+            <SmartGuideBubble
+              tip={smartGuideTip}
+              onDismiss={() => {
+                toggleSmartGuide(false);
+                showToast('已關閉智慧引導（隨時可於左側「顯示智慧引導」重新開啟）');
+              }}
+            />
+          )}
 
           {/* TOP-CENTER 1:1 CALIBRATION WIZARD BAR */}
           {toolMode === 'calibrate' && (
