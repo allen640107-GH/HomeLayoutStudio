@@ -6093,6 +6093,10 @@ export default function App() {
                         width: sp.width,
                         depth: sp.depth,
                         ...(isDiningTable ? { chairCount: undefined } : {}),
+                        ...(selectedFurniture.type === 'sofa_i' ||
+                        selectedFurniture.type === 'sofa_l'
+                          ? { sofaSeats: undefined }
+                          : {}),
                       });
                     }}
                     className="px-2 py-0.5 rounded-full bg-[#F3EDE3] hover:bg-[#E7DAC6] text-[10px] sm:text-[11px] font-semibold text-[#5B452C] cursor-pointer"
@@ -6566,6 +6570,75 @@ export default function App() {
                     ))}
                   </div>
                 )}
+
+                {(selectedFurniture.type === 'sofa_i' ||
+                  selectedFurniture.type === 'sofa_l') && (() => {
+                  const isL = selectedFurniture.type === 'sofa_l';
+                  const autoSeats = isL
+                    ? selectedFurniture.width >= 310
+                      ? 5
+                      : selectedFurniture.width >= 270
+                        ? 4
+                        : 3
+                    : selectedFurniture.width >= 290
+                      ? 5
+                      : selectedFurniture.width >= 235
+                        ? 4
+                        : selectedFurniture.width >= 190
+                          ? 3
+                          : 2;
+                  const curSeats = selectedFurniture.sofaSeats ?? autoSeats;
+                  const defaultChaiseW = Math.round(
+                    Math.min(125, Math.max(72, selectedFurniture.width * 0.38))
+                  );
+                  const curChaiseW = Math.round(
+                    selectedFurniture.chaiseWidth ?? defaultChaiseW
+                  );
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5 px-2 py-0.5 rounded-xl bg-[#F3EDE3] border border-[#DED2C0] text-[11px] text-[#5B452C]">
+                      <span className="font-bold">座數</span>
+                      <div className="flex items-center gap-0.5">
+                        {([2, 3, 4, 5] as const).map((cnt) => (
+                          <button
+                            key={cnt}
+                            onClick={() =>
+                              updateSelectedFurniture({ sofaSeats: cnt })
+                            }
+                            className={`px-1.5 py-0.5 rounded-md font-bold cursor-pointer ${
+                              curSeats === cnt
+                                ? 'bg-[#2A241F] text-white'
+                                : 'bg-white text-[#5B5045] hover:bg-[#FAF7F2]'
+                            }`}
+                          >
+                            {cnt}人
+                          </button>
+                        ))}
+                      </div>
+                      {isL && (
+                        <label className="flex items-center gap-1 font-semibold ml-1">
+                          貴妃寬
+                          <FreeNumberInput
+                            value={curChaiseW}
+                            min={55}
+                            max={Math.max(60, Math.round(selectedFurniture.width - 36))}
+                            onCommit={(val) =>
+                              updateSelectedFurniture({
+                                chaiseWidth: Math.max(
+                                  55,
+                                  Math.min(
+                                    Math.round(selectedFurniture.width - 36),
+                                    val
+                                  )
+                                ),
+                              })
+                            }
+                            className="w-11 px-1 py-0.5 rounded-md border border-[#D8CEBE] bg-white font-mono text-center text-[#2A241F]"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {selectedFurniture.type === 'bath_shower_swing' && (() => {
                   const curDoorW = Math.min(

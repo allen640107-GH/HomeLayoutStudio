@@ -529,6 +529,8 @@ export function drawFurnitureLocal(
     | 'sinkPos'
     | 'stoveBurners'
     | 'doorWidth'
+    | 'sofaSeats'
+    | 'chaiseWidth'
   >,
   style: RenderStyle,
   withShadow = true
@@ -902,6 +904,14 @@ export function drawFurnitureLocal(
 
     case 'sofa_l': {
       const sofaMat: TableMaterial = item.tableMaterial || 'fabric';
+      const defaultChaiseW = Math.round(Math.min(125, Math.max(72, w * 0.38)));
+      const chaiseW = Math.max(55, Math.min(w - 36, item.chaiseWidth ?? defaultChaiseW));
+      const mainW = Math.max(20, w - chaiseW);
+      const chaiseX = x + mainW;
+      const autoTotalSeats = w >= 310 ? 5 : w >= 270 ? 4 : 3;
+      const totalSeats = Math.max(2, Math.min(6, Math.round(item.sofaSeats ?? autoTotalSeats)));
+      const mainSeats = Math.max(1, totalSeats - 1);
+
       if (withShadow)
         setShadow(
           ctx,
@@ -916,17 +926,32 @@ export function drawFurnitureLocal(
       fillTableSurface(ctx, sofaMat, col, shade, x, y, w, h * 0.54);
       ctx.restore();
       ctx.save();
-      roundRect(ctx, x + w * 0.6, y, w * 0.4, h, 10);
+      roundRect(ctx, chaiseX, y, chaiseW, h, 10);
       ctx.clip();
-      fillTableSurface(ctx, sofaMat, col, shade, x + w * 0.6, y, w * 0.4, h);
+      fillTableSurface(ctx, sofaMat, col, shade, chaiseX, y, chaiseW, h);
       ctx.restore();
       noShadow(ctx);
 
-      const cushions = [
-        [x + 16, y + 19, Math.max(4, w * 0.28), Math.max(4, h * 0.54 - 23)],
-        [x + 16 + w * 0.28, y + 19, Math.max(4, w * 0.28), Math.max(4, h * 0.54 - 23)],
-        [x + w * 0.61, y + 19, Math.max(4, w * 0.39 - 18), Math.max(4, h - 23)],
-      ];
+      const cushions: [number, number, number, number][] = [];
+      const mainSeatArea = Math.max(8, mainW - 16);
+      const singleMainW = mainSeatArea / mainSeats;
+      const mainSeatH = Math.max(4, h * 0.54 - 23);
+      for (let i = 0; i < mainSeats; i++) {
+        cushions.push([
+          x + 16 + i * singleMainW,
+          y + 19,
+          Math.max(4, singleMainW - 2),
+          mainSeatH,
+        ]);
+      }
+      // L-shape short-side (chaise) cushion using independent chaiseW!
+      cushions.push([
+        chaiseX + 1,
+        y + 19,
+        Math.max(6, chaiseW - 18),
+        Math.max(4, h - 23),
+      ]);
+
       cushions.forEach(([cx, cy, cw, ch]) => {
         const outerR = Math.max(5, Math.max(cw, ch) * 0.75);
         const cg = ctx.createRadialGradient(
@@ -957,7 +982,7 @@ export function drawFurnitureLocal(
 
       [
         { px: x + 34, py: y + 28, rot: -0.22, pcol: '#B68A65' },
-        { px: x + w * 0.52, py: y + 28, rot: 0.16, pcol: '#78917D' },
+        { px: chaiseX - Math.min(24, mainW * 0.25), py: y + 28, rot: 0.16, pcol: '#78917D' },
         { px: x + w - 34, py: y + 30, rot: -0.26, pcol: '#EAE0D2' },
       ].forEach((p) => {
         ctx.save();
@@ -975,7 +1000,7 @@ export function drawFurnitureLocal(
       });
 
       strokeBevelRect(ctx, x, y, w, h * 0.54, 10, style);
-      strokeBevelRect(ctx, x + w * 0.6, y, w * 0.4, h, 10, style);
+      strokeBevelRect(ctx, chaiseX, y, chaiseW, h, 10, style);
       break;
     }
 
@@ -989,7 +1014,8 @@ export function drawFurnitureLocal(
       ctx.restore();
       noShadow(ctx);
 
-      const seats = w > 190 ? 3 : 2;
+      const autoSeats = w >= 290 ? 5 : w >= 235 ? 4 : w >= 190 ? 3 : 2;
+      const seats = Math.max(1, Math.min(6, Math.round(item.sofaSeats ?? autoSeats)));
       const sw = Math.max(6, (w - 34) / seats);
       const seatH = Math.max(4, h - 23);
       for (let i = 0; i < seats; i++) {

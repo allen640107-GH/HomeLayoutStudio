@@ -260,6 +260,10 @@ export interface FurnitureItem {
   stoveBurners?: 0 | 1 | 2 | 3;
   /** 淋浴玻璃隔間專用：獨立玻璃單開門寬度 (cm)，固定隔間玻璃寬 = width - doorWidth */
   doorWidth?: number;
+  /** 沙發專用：手動指定座位／坐墊數 (2~6 人座；未設定則依寬度自動推算) */
+  sofaSeats?: number;
+  /** L 型沙發專用：L 型短邊（貴妃椅）寬度 (cm) */
+  chaiseWidth?: number;
 }
 
 export interface CurvedCabinetItem {

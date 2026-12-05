@@ -206,9 +206,10 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
     zLayer: 'furniture',
     paletteKind: 'fabric',
     sizePresets: [
-      { label: '精巧 230×145', width: 230, depth: 145 },
-      { label: '標準 255×155', width: 255, depth: 155 },
-      { label: '大器 285×170', width: 285, depth: 170 },
+      { label: '三人 L 230×145', width: 230, depth: 145 },
+      { label: '標準 L 255×155', width: 255, depth: 155 },
+      { label: '四人 L 285×170', width: 285, depth: 170 },
+      { label: '五人 L 330×175', width: 330, depth: 175 },
     ],
   },
   {
@@ -226,6 +227,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: '雙人 170×88', width: 170, depth: 88 },
       { label: '三人 215×92', width: 215, depth: 92 },
       { label: '四人 250×96', width: 250, depth: 96 },
+      { label: '五人 300×96', width: 300, depth: 96 },
     ],
   },
   {

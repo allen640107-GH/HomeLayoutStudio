@@ -2288,9 +2288,11 @@ export function renderIsoScene(params: {
 
     switch (f.type) {
       case 'sofa_l': {
-        // True L-shaped Low-Poly 3D Sofa: seat base + L-chaise + raised backrest + armrests + throw pillows
+        const defaultChaiseW = Math.round(Math.min(125, Math.max(72, w * 0.38)));
+        const chaiseW = Math.max(55, Math.min(w - 36, f.chaiseWidth ?? defaultChaiseW));
+        // True L-shaped Low-Poly 3D Sofa: seat base + adjustable L-chaise + raised backrest + armrests + throw pillows
         drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, d * 0.54, 3, 18, col, sideL, sideR, fx, fy);
-        drawLocalIsoBox(f.x, f.y, rotRad, w * 0.1, -d / 2, w * 0.4, d, 3, 18, col, sideL, sideR, fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, w / 2 - chaiseW, -d / 2, chaiseW, d, 3, 18, col, sideL, sideR, fx, fy);
         // Raised backrest along rear
         drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, 16, 18, 34, sh, shadeHex(sh, 0.88), shadeHex(sh, 0.72), fx, fy);
         // Raised left & right armrests
