@@ -994,6 +994,8 @@ export interface Render2DParams {
   calibratePts: Point[];
   warnings: ClearanceWarning[];
   showClearance: boolean;
+  /** 準備放置的圖塊預覽（跟隨滑鼠顯示 1:1 半透明輪廓，點擊畫布才正式創建） */
+  pendingPlacement?: FurnitureItem | null;
 }
 
 export function getViewportTransform(
@@ -1055,6 +1057,7 @@ export function render2DScene(p: Render2DParams) {
     calibratePts,
     warnings,
     showClearance,
+    pendingPlacement,
   } = p;
 
   ctx.fillStyle =
@@ -1573,6 +1576,41 @@ export function render2DScene(p: Render2DParams) {
     }
     ctx.restore();
   });
+
+  // Pending catalog item 1:1 ghost preview following mouse cursor
+  if (pendingPlacement) {
+    ctx.save();
+    ctx.translate(pendingPlacement.x, pendingPlacement.y);
+    ctx.rotate((pendingPlacement.rotation * Math.PI) / 180);
+    ctx.globalAlpha = 0.56;
+    try {
+      drawFurnitureLocal(ctx, pendingPlacement, style, false);
+    } catch {
+      // guard
+    }
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = '#246D8A';
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([5, 4]);
+    roundRect(
+      ctx,
+      -pendingPlacement.width / 2 - 4,
+      -pendingPlacement.depth / 2 - 4,
+      pendingPlacement.width + 8,
+      pendingPlacement.depth + 8,
+      6
+    );
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+    drawDimensionBadge(
+      ctx,
+      pendingPlacement.x,
+      pendingPlacement.y - pendingPlacement.depth / 2 - 16,
+      `點擊放置：${pendingPlacement.label} (${pendingPlacement.width}×${pendingPlacement.depth})`,
+      '#246D8A'
+    );
+  }
 
   // Draft Wall / Window live rubber-band preview
   if (draftWall) {

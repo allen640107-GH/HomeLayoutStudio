@@ -330,6 +330,7 @@ export default function App() {
   const [activeDoorType, setActiveDoorType] = useState<'swing' | 'sliding' | 'double_swing'>('swing');
   const [activeWindowType, setActiveWindowType] = useState<'sliding' | 'fixed' | 'awning'>('sliding');
   const [activeWallCabinetType, setActiveWallCabinetType] = useState<'cabinet' | 'wardrobe'>('cabinet');
+  const [pendingCatalogItem, setPendingCatalogItem] = useState<FurnitureCatalogItem | null>(null);
   const [draftWall, setDraftWall] = useState<{
     x1: number;
     y1: number;
@@ -1169,6 +1170,23 @@ export default function App() {
         calibratePts,
         warnings,
         showClearance,
+        pendingPlacement:
+          pendingCatalogItem && hoverWorldPt
+            ? {
+                id: 'pending-preview',
+                type: pendingCatalogItem.type,
+                label: pendingCatalogItem.label,
+                x: Math.round(hoverWorldPt.x),
+                y: Math.round(hoverWorldPt.y),
+                width: pendingCatalogItem.defaultWidth,
+                depth: pendingCatalogItem.defaultDepth,
+                height3d: pendingCatalogItem.height3d,
+                rotation: 0,
+                color: pendingCatalogItem.defaultColor,
+                shadeColor: pendingCatalogItem.defaultShade,
+                zLayer: pendingCatalogItem.zLayer,
+              }
+            : null,
       });
       const { scale } = getViewportTransform(
         rect.width,
@@ -1213,6 +1231,7 @@ export default function App() {
     calibratePts,
     warnings,
     showClearance,
+    pendingCatalogItem,
   ]);
 
   useEffect(() => {
@@ -1454,6 +1473,7 @@ export default function App() {
         }
       } else if (e.key === 'Escape') {
         setShowHelpModal(false);
+        setPendingCatalogItem(null);
         setDraftPolyline([]);
         setMeasurePts([]);
         setCalibratePts([]);
@@ -2201,6 +2221,32 @@ export default function App() {
       return;
     }
 
+    // 0. Click-to-Place Pending Catalog Block (先選圖塊，再於畫布點擊放置位置才創建！)
+    if (pendingCatalogItem) {
+      pushHistory();
+      const newItem: FurnitureItem = {
+        id: uid('f'),
+        type: pendingCatalogItem.type,
+        label: pendingCatalogItem.label,
+        x: Math.round(rawPt.x),
+        y: Math.round(rawPt.y),
+        width: pendingCatalogItem.defaultWidth,
+        depth: pendingCatalogItem.defaultDepth,
+        height3d: pendingCatalogItem.height3d,
+        rotation: 0,
+        color: pendingCatalogItem.defaultColor,
+        shadeColor: pendingCatalogItem.defaultShade,
+        zLayer: pendingCatalogItem.zLayer,
+      };
+      setFurniture((prev) => [...prev, newItem]);
+      setSelectedId(newItem.id);
+      setPendingCatalogItem(null);
+      setHoverWorldPt(null);
+      setToolMode('select');
+      showToast(`已放置「${newItem.label}」！可直接拖曳微調、旋轉或複製`);
+      return;
+    }
+
     // 1. CAD Endpoint OSNAP Dimension Tool (永久保留＋可改數值！)
     if (toolMode === 'measure') {
       const snappedPt = findOsnapPoint(rawPt, true) || rawPt;
@@ -2920,11 +2966,13 @@ export default function App() {
       toolMode === 'wall_cabinet_l' ||
       toolMode === 'curved_cabinet';
 
-    if (viewMode !== 'iso' && (isDraftingTool || draftWall || (toolMode === 'floor_patch' && patchStartRef.current))) {
+    if (viewMode !== 'iso' && (isDraftingTool || pendingCatalogItem || draftWall || (toolMode === 'floor_patch' && patchStartRef.current))) {
       const wp = screenToWorld(e.clientX, e.clientY);
-      if (isDraftingTool) {
+      if (isDraftingTool || pendingCatalogItem) {
         setHoverWorldPt(wp);
-        if (toolMode === 'place_door' || toolMode === 'place_window') {
+        if (pendingCatalogItem) {
+          setOsnapPoint(null);
+        } else if (toolMode === 'place_door' || toolMode === 'place_window') {
           const ws = findWallOpeningSnap(wp);
           setOsnapPoint(ws.snapped ? ws.pt : null);
         } else {
@@ -3779,26 +3827,18 @@ export default function App() {
   };
 
   const handleAddFurniture = (entry: FurnitureCatalogItem) => {
-    pushHistory();
-    const newItem: FurnitureItem = {
-      id: uid('f'),
-      type: entry.type,
-      label: entry.label,
-      x: Math.round(unit.W / 2 + (Math.random() - 0.5) * 60),
-      y: Math.round(unit.H / 2 + (Math.random() - 0.5) * 60),
-      width: entry.defaultWidth,
-      depth: entry.defaultDepth,
-      height3d: entry.height3d,
-      rotation: 0,
-      color: entry.defaultColor,
-      shadeColor: entry.defaultShade,
-      zLayer: entry.zLayer,
-    };
-    setFurniture((prev) => [...prev, newItem]);
-    setSelectedId(newItem.id);
+    if (pendingCatalogItem?.type === entry.type) {
+      setPendingCatalogItem(null);
+      setHoverWorldPt(null);
+      showToast('已取消放置圖塊');
+      return;
+    }
+    setPendingCatalogItem(entry);
+    setSelectedId(null);
     setToolMode('select');
     setMobileDrawer('none');
     if (viewMode === 'iso') setViewMode('studio3d');
+    showToast(`已選擇「${entry.label}」，請在畫布上點選欲放置的位置！`);
   };
 
   const handleFinishCurved = () => {
@@ -5177,18 +5217,25 @@ export default function App() {
       </div>
       <div className="flex-1 overflow-y-auto studio-scroll pr-0.5">
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2 pb-4">
-          {filteredCatalog.map((entry) => (
-            <button
-              key={entry.type}
-              onClick={() => handleAddFurniture(entry)}
-              className="rounded-xl border border-[#E3DACB] bg-white p-1.5 flex flex-col items-center hover:border-[#B59876] hover:shadow-sm transition cursor-pointer"
-            >
-              <FurnitureThumb item={entry} styleMode={thumbStyle} />
-              <span className="text-[11px] font-semibold text-[#3B332B] mt-1">
-                {entry.label}
-              </span>
-            </button>
-          ))}
+          {filteredCatalog.map((entry) => {
+            const isPending = pendingCatalogItem?.type === entry.type;
+            return (
+              <button
+                key={entry.type}
+                onClick={() => handleAddFurniture(entry)}
+                className={`rounded-xl border p-1.5 flex flex-col items-center transition cursor-pointer ${
+                  isPending
+                    ? 'border-[#246D8A] bg-[#EEF6FA] ring-2 ring-[#246D8A]/30 shadow-xs'
+                    : 'border-[#E3DACB] bg-white hover:border-[#B59876] hover:shadow-sm'
+                }`}
+              >
+                <FurnitureThumb item={entry} styleMode={thumbStyle} />
+                <span className="text-[11px] font-semibold text-[#3B332B] mt-1">
+                  {entry.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>
@@ -5894,6 +5941,24 @@ export default function App() {
                   setToolMode('select');
                 }}
                 className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
+              >
+                取消
+              </button>
+            </div>
+          )}
+
+          {/* TOP-CENTER PENDING CATALOG BLOCK PLACEMENT BAR */}
+          {pendingCatalogItem && (
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-[#246D8A] text-white shadow-xl text-xs z-20 max-w-[92%]">
+              <span className="font-bold truncate">
+                準備放置「{pendingCatalogItem.label}」({pendingCatalogItem.defaultWidth}×{pendingCatalogItem.defaultDepth} cm) — 請點擊畫布位置
+              </span>
+              <button
+                onClick={() => {
+                  setPendingCatalogItem(null);
+                  setHoverWorldPt(null);
+                }}
+                className="px-2 py-0.5 rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-bold cursor-pointer shrink-0"
               >
                 取消
               </button>
