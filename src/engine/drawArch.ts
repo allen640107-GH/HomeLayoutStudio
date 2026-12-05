@@ -368,49 +368,70 @@ function drawPipeShaft(ctx: CanvasRenderingContext2D, s: ArchColumn) {
 
 function drawCNSWindow(ctx: CanvasRenderingContext2D, win: ArchWindow) {
   ctx.save();
+  const len = Math.max(
+    18,
+    win.horiz ? Math.abs(win.x2 - win.x1) : Math.abs(win.y2 - win.y1)
+  );
+  const t = Math.max(8, win.t);
+
   if (win.horiz) {
-    const w = win.x2 - win.x1;
-    const t = win.t;
-    ctx.fillStyle = '#F7F5F0';
-    ctx.fillRect(win.x1, win.y1, w, t);
-    ctx.strokeStyle = '#4C443C';
-    ctx.lineWidth = 1.3;
-    ctx.strokeRect(win.x1, win.y1, w, t);
-    ctx.fillStyle = '#5E554D';
-    ctx.fillRect(win.x1, win.y1, 5, t);
-    ctx.fillRect(win.x2 - 5, win.y1, 5, t);
-    ctx.fillStyle = 'rgba(182, 218, 232, 0.45)';
-    ctx.fillRect(win.x1 + 5, win.y1 + 3.5, w - 10, t - 7);
-    ctx.strokeStyle = '#4B6B7A';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(win.x1 + 5, win.y1 + t * 0.36);
-    ctx.lineTo(win.x1 + w * 0.54, win.y1 + t * 0.36);
-    ctx.moveTo(win.x1 + w * 0.46, win.y1 + t * 0.64);
-    ctx.lineTo(win.x2 - 5, win.y1 + t * 0.64);
-    ctx.stroke();
+    ctx.translate(Math.min(win.x1, win.x2), win.y1);
   } else {
-    const h = win.y2 - win.y1;
-    const t = win.t;
-    ctx.fillStyle = '#F7F5F0';
-    ctx.fillRect(win.x1, win.y1, t, h);
-    ctx.strokeStyle = '#4C443C';
-    ctx.lineWidth = 1.3;
-    ctx.strokeRect(win.x1, win.y1, t, h);
-    ctx.fillStyle = '#5E554D';
-    ctx.fillRect(win.x1, win.y1, t, 5);
-    ctx.fillRect(win.x1, win.y2 - 5, t, 5);
-    ctx.fillStyle = 'rgba(182, 218, 232, 0.45)';
-    ctx.fillRect(win.x1 + 3.5, win.y1 + 5, t - 7, h - 10);
-    ctx.strokeStyle = '#4B6B7A';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(win.x1 + t * 0.36, win.y1 + 5);
-    ctx.lineTo(win.x1 + t * 0.36, win.y1 + h * 0.54);
-    ctx.moveTo(win.x1 + t * 0.64, win.y1 + h * 0.46);
-    ctx.lineTo(win.x1 + t * 0.64, win.y2 - 5);
-    ctx.stroke();
+    ctx.translate(win.x1 + t, Math.min(win.y1, win.y2));
+    ctx.rotate(Math.PI / 2);
   }
+
+  // 1. Crisp architectural sill / opening cavity
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, len, t);
+
+  // Outer & inner wall-aligned sill lines
+  ctx.strokeStyle = '#3E3731';
+  ctx.lineWidth = 1.25;
+  ctx.strokeRect(0, 0, len, t);
+
+  // 2. Left & right window jamb frames (窗框兩側立料)
+  const jambW = Math.min(5, len * 0.12);
+  ctx.fillStyle = '#4C443C';
+  ctx.fillRect(0, 0, jambW, t);
+  ctx.fillRect(len - jambW, 0, jambW, t);
+
+  // 3. Continuous longitudinal centerline / track bar (貫穿左右的中間橫向軌道線)
+  ctx.strokeStyle = '#4C443C';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(jambW, t * 0.5);
+  ctx.lineTo(len - jambW, t * 0.5);
+  ctx.stroke();
+
+  // 4. Left & right staggered glass window sashes (左右兩片交錯玻璃窗扇)
+  const innerLen = Math.max(8, len - jambW * 2);
+  const overlap = Math.min(4, innerLen * 0.06);
+  const sashLen = innerLen * 0.5 + overlap;
+  const sashH = Math.max(2.6, t * 0.24);
+  const topY = t * 0.16;
+  const botY = t - topY - sashH;
+
+  ctx.fillStyle = 'rgba(170, 214, 232, 0.58)';
+  ctx.strokeStyle = '#2F5566';
+  ctx.lineWidth = 1.15;
+
+  // Left glass sash (outer track)
+  ctx.fillRect(jambW, topY, sashLen, sashH);
+  ctx.strokeRect(jambW, topY, sashLen, sashH);
+
+  // Right glass sash (inner track)
+  ctx.fillRect(len - jambW - sashLen, botY, sashLen, sashH);
+  ctx.strokeRect(len - jambW - sashLen, botY, sashLen, sashH);
+
+  // Center meeting stile ticks (中央勾疊料小豎線)
+  ctx.strokeStyle = '#3E3731';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(len * 0.5, topY);
+  ctx.lineTo(len * 0.5, botY + sashH);
+  ctx.stroke();
+
   ctx.restore();
 }
 
