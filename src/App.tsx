@@ -45,6 +45,7 @@ import { FurnitureThumb } from './components/FurnitureThumb';
 import { HelpModal } from './components/HelpModal';
 import {
   SmartGuideBubble,
+  type SmartGuideCommandId,
   type SmartGuideTip,
 } from './components/SmartGuideBubble';
 import { SplashLoader } from './components/SplashLoader';
@@ -5301,10 +5302,150 @@ export default function App() {
             }`}
           />
 
-          {/* SMART CONTEXTUAL NEXT-STEP GUIDE BUBBLE (User can dismiss or re-enable in Left Panel!) */}
+          {/* SMART CONTEXTUAL NEXT-STEP GUIDE BUBBLE (With Colloquial Search & 1-Click Guidance!) */}
           {smartGuideTip && !showStartHub && !showSplash && (
             <SmartGuideBubble
               tip={smartGuideTip}
+              onRunCommand={(cmd: SmartGuideCommandId) => {
+                const openCatalog = (cat: FurnitureCategory) => {
+                  setActiveCategory(cat);
+                  if (window.innerWidth < 1024) setMobileDrawer('catalog');
+                  showToast('已為您切換至對應圖塊分類，點擊或拖曳即可放入平面圖！');
+                };
+                switch (cmd) {
+                  case 'import_plan':
+                    inkFileInputRef.current?.click();
+                    break;
+                  case 'calibrate':
+                    if (!customInk && !vectorUnderlay) {
+                      showToast('請先匯入底圖或 CAD 檔再進行 1:1 比例校準');
+                    } else {
+                      setToolMode('calibrate');
+                      setCalibratePts([]);
+                      showToast('請點選圖上兩端點（如門寬 90cm）校準 1:1 比例');
+                    }
+                    break;
+                  case 'detect_walls':
+                    handleAutoDetectInkWalls();
+                    break;
+                  case 'draw_wall':
+                    setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+                    setToolMode('draw_wall');
+                    showToast(`畫實牆模式（厚 ${wallThickness} cm）：拖曳即可拉出實牆`);
+                    break;
+                  case 'place_door_swing':
+                    setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+                    setActiveDoorType('swing');
+                    setToolMode('place_door');
+                    showToast('放單開門：點一下牆面門洞即可自動鎖牆放置');
+                    break;
+                  case 'place_door_sliding':
+                    setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+                    setActiveDoorType('sliding');
+                    setToolMode('place_door');
+                    showToast('放滑門：點一下牆面門洞即可放置透明單片滑門');
+                    break;
+                  case 'place_door_double':
+                    setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+                    setActiveDoorType('double_swing');
+                    setToolMode('place_door');
+                    showToast('放雙開門：點一下牆面門洞即可放置對開雙開門');
+                    break;
+                  case 'place_window':
+                    setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+                    setToolMode('place_window');
+                    showToast('放窗戶：沿著牆面拖曳即可拉出標準雙軌玻璃窗');
+                    break;
+                  case 'magic_floor':
+                    setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+                    setToolMode('magic_floor');
+                    showToast('魔術棒鋪木地板：點一下房間空白處自動填滿主地坪');
+                    break;
+                  case 'magic_tile':
+                    setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+                    setToolMode('magic_tile');
+                    showToast('魔術棒鋪磁磚：點一下浴室或廚房空白處自動鋪磚');
+                    break;
+                  case 'floor_patch':
+                    setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+                    setToolMode('floor_patch');
+                    showToast('手拉分區地坪：拖曳拉出區域，建立後可自由拖曳節點塑形');
+                    break;
+                  case 'wall_cabinet_i':
+                    setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+                    setToolMode('wall_cabinet_i');
+                    showToast('一字牆櫃：沿牆拖曳拉出精準長度系統櫃');
+                    break;
+                  case 'wall_cabinet_l':
+                    setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+                    setToolMode('wall_cabinet_l');
+                    showToast('L 型牆櫃：點 3 個轉折點繪製 L 型系統櫃');
+                    break;
+                  case 'curved_cabinet':
+                    setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+                    setToolMode('curved_cabinet');
+                    showToast('圓弧系統櫃：依序點選轉折點，點兩下完成圓弧倒角櫃');
+                    break;
+                  case 'cat_bathroom':
+                    openCatalog('bathroom');
+                    break;
+                  case 'cat_living':
+                    openCatalog('living');
+                    break;
+                  case 'cat_bedroom':
+                    openCatalog('bedroom');
+                    break;
+                  case 'cat_dining':
+                    openCatalog('dining');
+                    break;
+                  case 'cat_cabinet':
+                    openCatalog('cabinet');
+                    break;
+                  case 'cat_decor':
+                    openCatalog('decor');
+                    break;
+                  case 'cat_appliance':
+                    openCatalog('appliance');
+                    break;
+                  case 'measure':
+                    setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+                    setToolMode('measure');
+                    setMeasurePts([]);
+                    showToast('CAD 尺寸標註：點選起點與終點即可建立可編輯尺寸線');
+                    break;
+                  case 'text':
+                    setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
+                    setToolMode('text');
+                    showToast('新增文字標註：在畫布任一位置點一下即可輸入文字');
+                    break;
+                  case 'style_cad_bw':
+                    setViewMode('cad_bw');
+                    showToast('已切換至「📐 黑白」2D 純線圖風格');
+                    break;
+                  case 'style_studio3d':
+                    setViewMode('studio3d');
+                    break;
+                  case 'style_modern_luxe':
+                    setViewMode('modern_luxe');
+                    break;
+                  case 'style_watercolor':
+                    setViewMode('watercolor');
+                    break;
+                  case 'view_iso':
+                    setViewMode('iso');
+                    showToast('已切換至 2.5D 立體模式！');
+                    break;
+                  case 'open_export':
+                    setShowExportModal(true);
+                    break;
+                  case 'open_help':
+                    setShowHelpModal(true);
+                    break;
+                  case 'new_project':
+                    handleNewBlankProject();
+                    break;
+                }
+              }}
               onDismiss={() => {
                 toggleSmartGuide(false);
                 showToast('已關閉智慧引導（隨時可於左側「顯示智慧引導」重新開啟）');
