@@ -334,7 +334,8 @@ export default function App() {
     x2: number;
     y2: number;
     thick: number;
-    kind: 'wall' | 'window';
+    kind: 'wall' | 'window' | 'door';
+    snapHoriz?: boolean;
   } | null>(null);
   const [measurePts, setMeasurePts] = useState<Point[]>([]);
   const [calibratePts, setCalibratePts] = useState<Point[]>([]);
@@ -1007,37 +1008,44 @@ export default function App() {
       let bestThick: number = wallThickness;
       let snapped = false;
 
-      // 1. Check wall corner endpoints & edge centerpoints first (high priority!)
+      // 1. High-priority Wall Short-Edge Snap (牆線短邊自動置中對齊！)
       for (const w of unit.walls) {
         const horiz = w.w >= w.h;
         const thick = Math.max(8, Math.min(30, Math.round(horiz ? w.h : w.w)));
         const cy = w.y + w.h / 2;
         const cx = w.x + w.w / 2;
-        const edgePts: Point[] = horiz
-          ? [
-              { x: w.x, y: cy },
-              { x: w.x + w.w, y: cy },
-              { x: w.x, y: w.y },
-              { x: w.x + w.w, y: w.y },
-              { x: w.x, y: w.y + w.h },
-              { x: w.x + w.w, y: w.y + w.h },
-            ]
-          : [
-              { x: cx, y: w.y },
-              { x: cx, y: w.y + w.h },
-              { x: w.x, y: w.y },
-              { x: w.x + w.w, y: w.y },
-              { x: w.x, y: w.y + w.h },
-              { x: w.x + w.w, y: w.y + w.h },
-            ];
-        for (const ep of edgePts) {
-          const d = Math.hypot(pt.x - ep.x, pt.y - ep.y);
-          if (d < bestDist - 3) {
-            bestDist = d;
-            bestPt = { x: Math.round(ep.x * 2) / 2, y: Math.round(ep.y * 2) / 2 };
-            bestHoriz = horiz;
-            bestThick = thick;
-            snapped = true;
+
+        if (horiz) {
+          // Left & right short edges of a horizontal wall -> snap X to edge & auto-center Y to cy!
+          if (pt.y >= w.y - 16 && pt.y <= w.y + w.h + 16) {
+            for (const ex of [w.x, w.x + w.w]) {
+              const dx = Math.abs(pt.x - ex);
+              const dy = Math.abs(pt.y - cy);
+              const score = dx + dy * 0.45;
+              if (dx <= 22 && score < bestDist - 4) {
+                bestDist = score;
+                bestPt = { x: Math.round(ex * 2) / 2, y: Math.round(cy * 2) / 2 };
+                bestHoriz = true;
+                bestThick = thick;
+                snapped = true;
+              }
+            }
+          }
+        } else {
+          // Top & bottom short edges of a vertical wall -> snap Y to edge & auto-center X to cx!
+          if (pt.x >= w.x - 16 && pt.x <= w.x + w.w + 16) {
+            for (const ey of [w.y, w.y + w.h]) {
+              const dy = Math.abs(pt.y - ey);
+              const dx = Math.abs(pt.x - cx);
+              const score = dy + dx * 0.45;
+              if (dy <= 22 && score < bestDist - 4) {
+                bestDist = score;
+                bestPt = { x: Math.round(cx * 2) / 2, y: Math.round(ey * 2) / 2 };
+                bestHoriz = false;
+                bestThick = thick;
+                snapped = true;
+              }
+            }
           }
         }
 
@@ -2383,76 +2391,32 @@ export default function App() {
       return;
     }
 
-    // 0b. Draw Solid Architectural Wall or Window (drag to create, Wall Centerline & Edge OSNAP supported!)
-    if (toolMode === 'draw_wall' || toolMode === 'place_window') {
-      const winSnap =
-        toolMode === 'place_window' ? findWallOpeningSnap(rawPt) : null;
+    // 0b. Smart Drag-to-Create Solid Wall, Window, or Interactive Door
+    // (起點與終點自動吸附鄰近牆面，吸附到牆線短邊時自動置中對齊牆厚中心！)
+    if (toolMode === 'draw_wall' || toolMode === 'place_window' || toolMode === 'place_door') {
+      const openingSnap =
+        toolMode === 'place_window' || toolMode === 'place_door'
+          ? findWallOpeningSnap(rawPt)
+          : null;
       const snappedPt =
-        winSnap?.snapped
-          ? winSnap.pt
+        openingSnap?.snapped
+          ? openingSnap.pt
           : findOsnapPoint(rawPt, false) || rawPt;
       setDraftWall({
-        x1: Math.round(snappedPt.x),
-        y1: Math.round(snappedPt.y),
-        x2: Math.round(snappedPt.x),
-        y2: Math.round(snappedPt.y),
-        thick: winSnap?.snapped ? winSnap.wallT : wallThickness,
-        kind: toolMode === 'draw_wall' ? 'wall' : 'window',
+        x1: Math.round(snappedPt.x * 2) / 2,
+        y1: Math.round(snappedPt.y * 2) / 2,
+        x2: Math.round(snappedPt.x * 2) / 2,
+        y2: Math.round(snappedPt.y * 2) / 2,
+        thick: openingSnap?.snapped ? openingSnap.wallT : wallThickness,
+        kind:
+          toolMode === 'draw_wall'
+            ? 'wall'
+            : toolMode === 'place_door'
+              ? 'door'
+              : 'window',
+        snapHoriz: openingSnap?.snapped ? openingSnap.horiz : undefined,
       });
       e.currentTarget.setPointerCapture(e.pointerId);
-      return;
-    }
-
-    // 0c. Place Interactive Door (snaps to wall centerline / edge endpoint, adopts wall thickness & orientation!)
-    if (toolMode === 'place_door') {
-      const snap = findWallOpeningSnap(rawPt);
-      const px = Math.round(snap.pt.x);
-      const py = Math.round(snap.pt.y);
-      const horizOpening = snap.horiz;
-      const wt = snap.wallT;
-      pushHistory();
-      const doorW = activeDoorType === 'double_swing' ? 160 : 90;
-      const newDoor: ArchDoor = horizOpening
-        ? {
-            id: uid('door'),
-            doorType: activeDoorType,
-            hx: px - doorW / 2,
-            hy: py,
-            w: doorW,
-            startDeg: 0,
-            endDeg: 90,
-            jambAxis: 'x',
-            jamb1: px - doorW / 2,
-            jamb2: px + doorW / 2,
-            jambPos: Math.round(py - wt / 2),
-            wallT: wt,
-            ccw: false,
-          }
-        : {
-            id: uid('door'),
-            doorType: activeDoorType,
-            hx: px,
-            hy: py - doorW / 2,
-            w: doorW,
-            startDeg: 90,
-            endDeg: 0,
-            jambAxis: 'y',
-            jamb1: py - doorW / 2,
-            jamb2: py + doorW / 2,
-            jambPos: Math.round(px - wt / 2),
-            wallT: wt,
-            ccw: true,
-          };
-      setDoors((prev) => [...prev, newDoor]);
-      setSelectedId(newDoor.id!);
-      setToolMode('select');
-      const doorLabel =
-        activeDoorType === 'sliding'
-          ? '滑門'
-          : activeDoorType === 'double_swing'
-            ? '雙開門'
-            : '單開門';
-      showToast(`已鎖牆放置 ${doorW}cm ${doorLabel}！可直接拖曳移動，或於下方切換門型、門寬與方向`);
       return;
     }
 
@@ -2870,10 +2834,138 @@ export default function App() {
       }
 
       if (draftWall) {
-        const snapped =
-          draftWall.kind === 'window'
-            ? findWallOpeningSnap(wp).pt
-            : findOsnapPoint(wp, false) || wp;
+        if (draftWall.kind === 'window' || draftWall.kind === 'door') {
+          const horiz =
+            Math.abs(wp.x - draftWall.x1) >= Math.abs(wp.y - draftWall.y1);
+          const SNAP_END = 18;
+          let endX = wp.x;
+          let endY = wp.y;
+          let nextY1 = draftWall.y1;
+          let nextX1 = draftWall.x1;
+          let nextThick = draftWall.thick;
+          const guides: SnapGuide[] = [];
+          let lockPt: Point | null = null;
+
+          if (horiz) {
+            let bestDist = SNAP_END;
+            let snappedX: number | null = null;
+            let shortEdgeCenterY: number | null = null;
+            let shortEdgeThick: number | null = null;
+            let gFrom = draftWall.y1 - 30;
+            let gTo = draftWall.y1 + 30;
+
+            for (const w of unit.walls) {
+              if (w.y + w.h >= draftWall.y1 - 28 && w.y <= draftWall.y1 + 28) {
+                const isWallHoriz = w.w >= w.h;
+                for (const ex of [w.x, w.x + w.w]) {
+                  const dist = Math.abs(wp.x - ex);
+                  if (dist < bestDist) {
+                    bestDist = dist;
+                    snappedX = ex;
+                    gFrom = Math.min(draftWall.y1, w.y) - 18;
+                    gTo = Math.max(draftWall.y1, w.y + w.h) + 18;
+                    // If endpoint snaps to a horizontal wall's SHORT EDGE, auto-center Y & adopt thickness!
+                    if (isWallHoriz) {
+                      shortEdgeCenterY = w.y + w.h / 2;
+                      shortEdgeThick = Math.max(8, Math.min(30, Math.round(w.h)));
+                    } else {
+                      shortEdgeCenterY = null;
+                      shortEdgeThick = null;
+                    }
+                  }
+                }
+              }
+            }
+
+            if (snappedX !== null) {
+              endX = Math.round(snappedX * 2) / 2;
+              if (shortEdgeCenterY !== null) {
+                nextY1 = Math.round(shortEdgeCenterY * 2) / 2;
+                if (shortEdgeThick !== null) nextThick = shortEdgeThick;
+                guides.push({
+                  axis: 'y',
+                  pos: nextY1,
+                  from: Math.min(draftWall.x1, endX) - 20,
+                  to: Math.max(draftWall.x1, endX) + 20,
+                });
+              }
+              endY = nextY1;
+              guides.push({ axis: 'x', pos: endX, from: gFrom, to: gTo });
+              lockPt = { x: endX, y: nextY1 };
+            } else {
+              endX = Math.round(wp.x);
+              endY = nextY1;
+            }
+          } else {
+            let bestDist = SNAP_END;
+            let snappedY: number | null = null;
+            let shortEdgeCenterX: number | null = null;
+            let shortEdgeThick: number | null = null;
+            let gFrom = draftWall.x1 - 30;
+            let gTo = draftWall.x1 + 30;
+
+            for (const w of unit.walls) {
+              if (w.x + w.w >= draftWall.x1 - 28 && w.x <= draftWall.x1 + 28) {
+                const isWallVert = w.h > w.w;
+                for (const ey of [w.y, w.y + w.h]) {
+                  const dist = Math.abs(wp.y - ey);
+                  if (dist < bestDist) {
+                    bestDist = dist;
+                    snappedY = ey;
+                    gFrom = Math.min(draftWall.x1, w.x) - 18;
+                    gTo = Math.max(draftWall.x1, w.x + w.w) + 18;
+                    // If endpoint snaps to a vertical wall's SHORT EDGE, auto-center X & adopt thickness!
+                    if (isWallVert) {
+                      shortEdgeCenterX = w.x + w.w / 2;
+                      shortEdgeThick = Math.max(8, Math.min(30, Math.round(w.w)));
+                    } else {
+                      shortEdgeCenterX = null;
+                      shortEdgeThick = null;
+                    }
+                  }
+                }
+              }
+            }
+
+            if (snappedY !== null) {
+              endY = Math.round(snappedY * 2) / 2;
+              if (shortEdgeCenterX !== null) {
+                nextX1 = Math.round(shortEdgeCenterX * 2) / 2;
+                if (shortEdgeThick !== null) nextThick = shortEdgeThick;
+                guides.push({
+                  axis: 'x',
+                  pos: nextX1,
+                  from: Math.min(draftWall.y1, endY) - 20,
+                  to: Math.max(draftWall.y1, endY) + 20,
+                });
+              }
+              endX = nextX1;
+              guides.push({ axis: 'y', pos: endY, from: gFrom, to: gTo });
+              lockPt = { x: nextX1, y: endY };
+            } else {
+              endX = nextX1;
+              endY = Math.round(wp.y);
+            }
+          }
+
+          setSnapGuides(guides);
+          setOsnapPoint(lockPt);
+          setDraftWall((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  x1: nextX1,
+                  y1: nextY1,
+                  x2: endX,
+                  y2: endY,
+                  thick: nextThick,
+                }
+              : prev
+          );
+          return;
+        }
+
+        const snapped = findOsnapPoint(wp, false) || wp;
         setDraftWall((prev) =>
           prev
             ? { ...prev, x2: Math.round(snapped.x), y2: Math.round(snapped.y) }
@@ -3383,15 +3475,80 @@ export default function App() {
     if (draftWall) {
       const dw = draftWall;
       setDraftWall(null);
+      setSnapGuides([]);
+      setOsnapPoint(null);
       try {
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch {
         // ignore
       }
-      const horiz = Math.abs(dw.x2 - dw.x1) >= Math.abs(dw.y2 - dw.y1);
-      const len = Math.round(
-        horiz ? Math.abs(dw.x2 - dw.x1) : Math.abs(dw.y2 - dw.y1)
-      );
+      const dxSpan = Math.abs(dw.x2 - dw.x1);
+      const dySpan = Math.abs(dw.y2 - dw.y1);
+      const horiz =
+        dxSpan < 8 && dySpan < 8 && dw.snapHoriz !== undefined
+          ? dw.snapHoriz
+          : dxSpan >= dySpan;
+      const len = Math.round(horiz ? dxSpan : dySpan);
+
+      if (dw.kind === 'door') {
+        pushHistory();
+        const doorLabel =
+          activeDoorType === 'sliding'
+            ? '滑門'
+            : activeDoorType === 'double_swing'
+              ? '雙開門'
+              : '單開門';
+        const isDraggedSpan = len >= 32;
+        const doorW = isDraggedSpan
+          ? Math.max(50, Math.min(360, len))
+          : activeDoorType === 'double_swing'
+            ? 160
+            : 90;
+        const wt = dw.thick;
+        const j1 = isDraggedSpan
+          ? Math.round(horiz ? Math.min(dw.x1, dw.x2) : Math.min(dw.y1, dw.y2))
+          : Math.round((horiz ? dw.x1 : dw.y1) - doorW / 2);
+        const j2 = j1 + doorW;
+        const newDoor: ArchDoor = horiz
+          ? {
+              id: uid('door'),
+              doorType: activeDoorType,
+              hx: j1,
+              hy: Math.round(dw.y1),
+              w: doorW,
+              startDeg: 0,
+              endDeg: 90,
+              jambAxis: 'x',
+              jamb1: j1,
+              jamb2: j2,
+              jambPos: Math.round(dw.y1 - wt / 2),
+              wallT: wt,
+              ccw: false,
+            }
+          : {
+              id: uid('door'),
+              doorType: activeDoorType,
+              hx: Math.round(dw.x1),
+              hy: j1,
+              w: doorW,
+              startDeg: 90,
+              endDeg: 0,
+              jambAxis: 'y',
+              jamb1: j1,
+              jamb2: j2,
+              jambPos: Math.round(dw.x1 - wt / 2),
+              wallT: wt,
+              ccw: true,
+            };
+        setDoors((prev) => [...prev, newDoor]);
+        setSelectedId(newDoor.id!);
+        setToolMode('select');
+        showToast(
+          `已鎖牆建立 ${doorW}cm ${doorLabel}！可直接拖曳移動，或於下方切換門型、門寬與方向`
+        );
+        return;
+      }
+
       if (len >= 15) {
         pushHistory();
         if (dw.kind === 'wall') {
@@ -3428,7 +3585,7 @@ export default function App() {
               };
           updateCurrentUnit((u) => ({ ...u, windows: [...u.windows, newWin] }));
           setSelectedId(newWin.id!);
-          showToast(`已建立 ${len} cm 標準窗戶`);
+          showToast(`已鎖牆建立 ${len} cm 標準窗戶（厚 ${dw.thick} cm）`);
         }
       }
       return;

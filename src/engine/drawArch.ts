@@ -907,7 +907,7 @@ export interface Render2DParams {
     x2: number;
     y2: number;
     thick: number;
-    kind: 'wall' | 'window';
+    kind: 'wall' | 'window' | 'door';
   } | null;
   measurePts: Point[];
   calibratePts: Point[];
@@ -1513,9 +1513,11 @@ export function render2DScene(p: Render2DParams) {
     ctx.fillStyle =
       draftWall.kind === 'wall'
         ? 'rgba(42, 36, 31, 0.55)'
-        : 'rgba(75, 138, 168, 0.45)';
+        : draftWall.kind === 'door'
+          ? 'rgba(201, 170, 133, 0.55)'
+          : 'rgba(75, 138, 168, 0.45)';
     ctx.fillRect(rx, ry, rw, rh);
-    ctx.strokeStyle = '#1E82A0';
+    ctx.strokeStyle = draftWall.kind === 'door' ? '#246D8A' : '#1E82A0';
     ctx.lineWidth = 2;
     ctx.setLineDash([5, 3]);
     ctx.strokeRect(rx, ry, rw, rh);
@@ -1525,7 +1527,7 @@ export function render2DScene(p: Render2DParams) {
         ctx,
         rx + rw / 2,
         ry - 14,
-        `${draftWall.kind === 'wall' ? '實牆' : '窗戶'} ${len} cm`,
+        `${draftWall.kind === 'wall' ? '實牆' : draftWall.kind === 'door' ? '門扇' : '窗戶'} ${len} cm`,
         '#1E82A0'
       );
     }
