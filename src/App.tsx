@@ -2138,6 +2138,7 @@ export default function App() {
         ...bounds,
         points: finalPts,
         material: mat,
+        zoneKind: toolMode === 'magic_tile' ? 'tile' : 'floor',
         locked: false,
       };
       setCustomPatches((prev) => [...prev, newPatch]);
@@ -3002,6 +3003,7 @@ export default function App() {
         const ry = Math.round(dp.y);
         const rw = Math.round(dp.w);
         const rh = Math.round(dp.h);
+        const isTileZone = TILE_MATERIALS.some((t) => t.id === activeZoneMat);
         const newPatch: CustomFloorPatch = {
           id: uid('patch'),
           label: '自訂地板區塊',
@@ -3016,6 +3018,7 @@ export default function App() {
             { x: rx, y: ry + rh },
           ],
           material: activeZoneMat,
+          zoneKind: isTileZone ? 'tile' : 'floor',
           locked: false,
         };
         setCustomPatches((prev) => [...prev, newPatch]);
@@ -3298,6 +3301,51 @@ export default function App() {
     setCustomPatches((prev) =>
       prev.map((cp) => (cp.id === selectedPatch.id ? { ...cp, ...patch } : cp))
     );
+  };
+
+  // 全室主地坪材質連動：更改全局主地坪時，自動同步並覆蓋所有主地坪圖塊（含曾單獨改色者）
+  const handleGlobalFloorMatChange = (nextMat: FloorMaterial) => {
+    setFloorMat(nextMat);
+    setIsDirty(true);
+    setCustomPatches((prev) =>
+      prev.map((cp) =>
+        cp.zoneKind === 'tile' ? cp : { ...cp, material: nextMat }
+      )
+    );
+    // 同步清除內建主房間的單獨覆蓋，確保全室一致連動
+    setRoomMaterials((prev) => {
+      const next = { ...prev };
+      unit.roomZones.forEach((rz) => {
+        const isTileRoom =
+          rz.defaultMaterial === 'marble' ||
+          rz.defaultMaterial === 'slate' ||
+          rz.defaultMaterial === 'travertine';
+        if (!isTileRoom) delete next[rz.id];
+      });
+      return next;
+    });
+  };
+
+  // 全室廚衛／陽台磁磚連動：更改全局磁磚時，自動同步並覆蓋所有磁磚區地坪圖塊
+  const handleGlobalTileMatChange = (nextTile: TileMaterial) => {
+    setTileMat(nextTile);
+    setIsDirty(true);
+    setCustomPatches((prev) =>
+      prev.map((cp) =>
+        cp.zoneKind === 'tile' ? { ...cp, material: nextTile } : cp
+      )
+    );
+    setRoomMaterials((prev) => {
+      const next = { ...prev };
+      unit.roomZones.forEach((rz) => {
+        const isTileRoom =
+          rz.defaultMaterial === 'marble' ||
+          rz.defaultMaterial === 'slate' ||
+          rz.defaultMaterial === 'travertine';
+        if (isTileRoom) delete next[rz.id];
+      });
+      return next;
+    });
   };
 
   const deleteSelected = () => {
@@ -4407,10 +4455,9 @@ export default function App() {
               </label>
               <select
                 value={floorMat}
-                onChange={(e) => {
-                  setFloorMat(e.target.value as FloorMaterial);
-                  setIsDirty(true);
-                }}
+                onChange={(e) =>
+                  handleGlobalFloorMatChange(e.target.value as FloorMaterial)
+                }
                 className="w-full bg-white border border-[#DDD5C7] rounded-xl px-2 py-1.5 text-[11px] font-semibold text-[#2A241F] cursor-pointer outline-none"
               >
                 {FLOOR_MATERIALS.map((m) => (
@@ -4426,10 +4473,9 @@ export default function App() {
               </label>
               <select
                 value={tileMat}
-                onChange={(e) => {
-                  setTileMat(e.target.value as TileMaterial);
-                  setIsDirty(true);
-                }}
+                onChange={(e) =>
+                  handleGlobalTileMatChange(e.target.value as TileMaterial)
+                }
                 className="w-full bg-white border border-[#DDD5C7] rounded-xl px-2 py-1.5 text-[11px] font-semibold text-[#2A241F] cursor-pointer outline-none"
               >
                 {TILE_MATERIALS.map((m) => (
@@ -5802,10 +5848,9 @@ export default function App() {
                         </label>
                         <select
                           value={floorMat}
-                          onChange={(e) => {
-                            setFloorMat(e.target.value as FloorMaterial);
-                            setIsDirty(true);
-                          }}
+                          onChange={(e) =>
+                            handleGlobalFloorMatChange(e.target.value as FloorMaterial)
+                          }
                           className="w-full bg-white border border-[#D8CEBE] rounded-xl px-2 py-2 font-semibold"
                         >
                           {FLOOR_MATERIALS.map((m) => (
@@ -5840,10 +5885,9 @@ export default function App() {
                         </label>
                         <select
                           value={tileMat}
-                          onChange={(e) => {
-                            setTileMat(e.target.value as TileMaterial);
-                            setIsDirty(true);
-                          }}
+                          onChange={(e) =>
+                            handleGlobalTileMatChange(e.target.value as TileMaterial)
+                          }
                           className="w-full bg-white border border-[#D8CEBE] rounded-xl px-2 py-2 font-semibold"
                         >
                           {TILE_MATERIALS.map((m) => (
