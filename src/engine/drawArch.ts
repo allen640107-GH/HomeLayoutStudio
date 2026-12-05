@@ -606,7 +606,10 @@ export function render2DScene(p: Render2DParams) {
   const tileCanvas = getTileTextureCanvas(tileMat, style, tileGridSize);
   const woodPat = ctx.createPattern(woodCanvas, 'repeat')!;
 
-  if (unit.id !== 'CUSTOM') {
+  const isCustomBlankUnit =
+    unit.id === 'CUSTOM' || unit.projectId === 'proj-custom';
+
+  if (!isCustomBlankUnit) {
     if (style === 'watercolor') {
       drawWatercolorTree(ctx, 25, 40, 44);
       drawWatercolorTree(ctx, unit.W - 22, 65, 48);
@@ -752,16 +755,8 @@ export function render2DScene(p: Render2DParams) {
         noShadow(ctx);
         ctx.restore();
       }
-    } else if (vectorUnderlay || unit.walls.length > 0) {
-      // CAD (.dxf) / Vector PDF / Manual Wall Workspace: real floor material + crisp vector underlay!
-      ctx.fillStyle = woodPat;
-      ctx.fillRect(
-        unit.interior.x,
-        unit.interior.y,
-        unit.interior.w,
-        unit.interior.h
-      );
-
+    } else if (vectorUnderlay || unit.walls.length > 0 || customPatches.length > 0) {
+      // CAD (.dxf) / Vector PDF / Manual Wall Workspace: pure white canvas + user floor patches + crisp vector underlay!
       customPatches.forEach((patch) => {
         const tex = getSurfaceTextureCanvas(patch.material, style, tileGridSize);
         ctx.save();

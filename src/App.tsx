@@ -472,6 +472,7 @@ export default function App() {
     setRoomMaterials({});
     setCustomPatches([]);
     setCustomInk(null);
+    setVectorUnderlay(null);
     setViewMode('studio3d');
     setIsDirty(true);
     setEditingUnitId(newId);
@@ -2022,7 +2023,7 @@ export default function App() {
     // 5. Magic Wand Floor / Tile Zone Fill
     if (
       (toolMode === 'magic_floor' || toolMode === 'magic_tile') &&
-      unitId === 'CUSTOM'
+      (unitId === 'CUSTOM' || unit.projectId === 'proj-custom')
     ) {
       if (!customInk) {
         showToast('請先點「上傳墨線圖去背」匯入平面圖');
