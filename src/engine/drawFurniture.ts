@@ -448,6 +448,7 @@ export function drawFurnitureLocal(
     | 'tableMaterial'
     | 'sinkPos'
     | 'stoveBurners'
+    | 'doorWidth'
   >,
   style: RenderStyle,
   withShadow = true
@@ -2441,37 +2442,43 @@ export function drawFurnitureLocal(
       ctx.fillRect(x + w - 4.5, -glassT / 2 - 1.5, 4.5, glassT + 3);
 
       if (isSwing) {
-        // Fixed glass panel on left (~44%) + single outward-swing glass door on right (~56%)
-        const doorW = Math.max(36, Math.min(72, (w - 9) * 0.56));
-        const fixedW = Math.max(8, w - 9 - doorW);
-        const hx = x + 4.5 + fixedW;
+        // Wall-hinged frameless glass door (門軸裝在右側牆面，左側固定玻璃可獨立調整長度！)
+        const innerW = Math.max(20, w - 9);
+        const doorW = Math.min(innerW, Math.max(40, item.doorWidth ?? 65));
+        const fixedW = Math.max(0, innerW - doorW);
+        const wallHingeX = x + w - 4.5;
 
-        // Fixed tempered glass panel
-        ctx.fillStyle = 'rgba(166, 214, 232, 0.68)';
-        ctx.strokeStyle = '#2D596E';
-        ctx.lineWidth = 1.25;
-        ctx.fillRect(x + 4.5, -glassT / 2, fixedW, glassT);
-        ctx.strokeRect(x + 4.5, -glassT / 2, fixedW, glassT);
+        // Left fixed tempered glass panel (independent adjustable length!)
+        if (fixedW > 2) {
+          ctx.fillStyle = 'rgba(166, 214, 232, 0.68)';
+          ctx.strokeStyle = '#2D596E';
+          ctx.lineWidth = 1.25;
+          ctx.fillRect(x + 4.5, -glassT / 2, fixedW, glassT);
+          ctx.strokeRect(x + 4.5, -glassT / 2, fixedW, glassT);
+          // Subtle glass meeting-edge magnetic seal strip
+          ctx.fillStyle = '#52778A';
+          ctx.fillRect(x + 4.5 + fixedW - 1.5, -glassT / 2, 1.5, glassT);
+        }
 
-        // Hinge post
+        // Wall-mounted heavy chrome hinge clamp on WALL side (門軸固定於牆面側)
         ctx.fillStyle = '#2D596E';
-        ctx.fillRect(hx - 2, -glassT / 2 - 1, 4, glassT + 2);
+        ctx.fillRect(wallHingeX - 2.5, -glassT / 2 - 1.2, 5, glassT + 2.4);
 
-        // Outward-opening 90° dashed arc
+        // Outward-opening 90° dashed arc from wall hinge (sweeping between open leaf & fixed glass edge)
         ctx.strokeStyle = 'rgba(42, 108, 134, 0.72)';
         ctx.lineWidth = 1.2;
         ctx.setLineDash([4, 3]);
         ctx.beginPath();
-        ctx.arc(hx, 0, doorW, 0, Math.PI / 2, false);
+        ctx.arc(wallHingeX, 0, doorW, Math.PI / 2, Math.PI, false);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Open frameless glass door leaf (pointing downward outward)
-        ctx.fillStyle = 'rgba(154, 212, 234, 0.8)';
+        // Open frameless glass door leaf extending outward from WALL hinge
+        ctx.fillStyle = 'rgba(154, 212, 234, 0.82)';
         ctx.strokeStyle = '#24586E';
         ctx.lineWidth = 1.25;
-        ctx.fillRect(hx - glassT / 2, 0, glassT, doorW);
-        ctx.strokeRect(hx - glassT / 2, 0, glassT, doorW);
+        ctx.fillRect(wallHingeX - glassT / 2, 0, glassT, doorW);
+        ctx.strokeRect(wallHingeX - glassT / 2, 0, glassT, doorW);
       } else {
         // Linear sliding glass partition: dashed track + fixed left glass + single sliding right glass leaf + arrow
         ctx.strokeStyle = 'rgba(51, 91, 110, 0.52)';

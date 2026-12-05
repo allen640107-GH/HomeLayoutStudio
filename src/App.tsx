@@ -5614,6 +5614,50 @@ export default function App() {
                   <FlipVertical2 className="w-3.5 h-3.5" />
                 </button>
 
+                {selectedFurniture.type === 'bath_shower_swing' && (() => {
+                  const curDoorW = Math.min(
+                    Math.max(45, selectedFurniture.doorWidth ?? 65),
+                    Math.max(45, selectedFurniture.width)
+                  );
+                  const curFixedW = Math.max(0, Math.round(selectedFurniture.width - curDoorW));
+                  return (
+                    <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-xl bg-[#EBF3F7] border border-[#C6DCE6] text-[11px] text-[#24586E]">
+                      <label className="flex items-center gap-1 font-semibold">
+                        固定玻璃
+                        <FreeNumberInput
+                          value={curFixedW}
+                          min={0}
+                          max={260}
+                          onCommit={(val) => {
+                            const nextFixed = Math.max(0, Math.min(260, val));
+                            updateSelectedFurniture({
+                              doorWidth: curDoorW,
+                              width: Math.max(45, curDoorW + nextFixed),
+                            });
+                          }}
+                          className="w-11 px-1 py-0.5 rounded-md border border-[#B5D0DD] bg-white font-mono text-center text-[#1F2C33]"
+                        />
+                      </label>
+                      <label className="flex items-center gap-1 font-semibold">
+                        門片寬
+                        <FreeNumberInput
+                          value={Math.round(curDoorW)}
+                          min={45}
+                          max={95}
+                          onCommit={(val) => {
+                            const nextDoor = Math.max(45, Math.min(95, val));
+                            updateSelectedFurniture({
+                              doorWidth: nextDoor,
+                              width: Math.max(nextDoor, nextDoor + curFixedW),
+                            });
+                          }}
+                          className="w-11 px-1 py-0.5 rounded-md border border-[#B5D0DD] bg-white font-mono text-center text-[#1F2C33]"
+                        />
+                      </label>
+                    </div>
+                  );
+                })()}
+
                 <div className="flex items-center gap-1">
                   {activeSwatches.map((sw) => (
                     <button

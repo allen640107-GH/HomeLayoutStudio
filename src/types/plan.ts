@@ -252,6 +252,8 @@ export interface FurnitureItem {
   sinkPos?: 'left' | 'center' | 'right' | 'none';
   /** 廚具流理台／中島專用：瓦斯爐／IH 爐口數 (0=無, 1=單口, 2=雙口, 3=三口) */
   stoveBurners?: 0 | 1 | 2 | 3;
+  /** 淋浴玻璃隔間專用：獨立玻璃單開門寬度 (cm)，固定隔間玻璃寬 = width - doorWidth */
+  doorWidth?: number;
 }
 
 export interface CurvedCabinetItem {
