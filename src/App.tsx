@@ -1761,7 +1761,13 @@ export default function App() {
         ...detected,
       ],
     }));
-    showToast(`已精準偵測 ${detected.length} 道實牆並貼合底圖！點選牆線可拖曳或拉端點微調`);
+    const colCount = detected.filter((w) => w.id?.startsWith('ink-wall-col-')).length;
+    const wallCount = detected.length - colCount;
+    showToast(
+      colCount > 0
+        ? `已精準偵測 ${colCount} 座獨立柱／厚牆塊與 ${wallCount} 道相接實牆！點選可拖曳或拉端點微調`
+        : `已精準偵測 ${wallCount} 道實牆並貼合底圖！點選牆線可拖曳或拉端點微調`
+    );
   };
 
   const applyCalibration = (realCm: number) => {
