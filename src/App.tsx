@@ -4298,6 +4298,23 @@ export default function App() {
       };
     }
 
+    // 1b. Active Click-to-Place catalog block
+    if (pendingCatalogItem) {
+      return {
+        badge: `下一步提示・放置「${pendingCatalogItem.label}」`,
+        message: '移動游標即可預覽 1:1 尺寸位置，在畫布上點一下即可落地創建（按 Esc 取消）。',
+        actions: [
+          {
+            label: '取消放置',
+            onClick: () => {
+              setPendingCatalogItem(null);
+              setHoverWorldPt(null);
+            },
+          },
+        ],
+      };
+    }
+
     // 2. Active specialized drafting tools -> immediate step-by-step cue
     if (toolMode === 'draw_wall') {
       return {
@@ -4310,8 +4327,8 @@ export default function App() {
     }
     if (toolMode === 'place_door') {
       return {
-        badge: '下一步提示・放互動門',
-        message: '靠近牆線中心或端點會自動吸附，點一下即放置門扇，並可切換左／右／內／外開。',
+        badge: '下一步提示・智慧放互動門',
+        message: '可先於左側選「單開｜滑門｜雙開」，在兩道牆間拖拉跨距（或單點快放）即自動鎖牆並於牆短邊置中對齊！',
         actions: [
           { label: '切回選取', onClick: () => setToolMode('select') },
         ],
@@ -4319,8 +4336,17 @@ export default function App() {
     }
     if (toolMode === 'place_window') {
       return {
-        badge: '下一步提示・放窗戶',
-        message: '沿著牆線中心按住拖曳即可建立標準雙線玻璃窗，完成後可拉兩端伸縮。',
+        badge: '下一步提示・智慧放窗戶',
+        message: '可先於左側選「一般｜單片｜外推」，沿牆拖拉範圍即自動鎖兩側牆面並置中對齊牆短邊，完成後可再換窗型！',
+        actions: [
+          { label: '切回選取', onClick: () => setToolMode('select') },
+        ],
+      };
+    }
+    if (toolMode === 'wall_cabinet_i' || toolMode === 'wall_cabinet_l' || toolMode === 'curved_cabinet') {
+      return {
+        badge: '下一步提示・貼牆系統櫃',
+        message: '沿牆鎖點點擊即可建立，櫃體靠牆背板會自動切齊您所繪的線條不吃進牆內！一字櫃可隨時切換「系統櫃｜衣櫥」。',
         actions: [
           { label: '切回選取', onClick: () => setToolMode('select') },
         ],
@@ -4495,6 +4521,7 @@ export default function App() {
     };
   }, [
     showSmartGuide,
+    pendingCatalogItem,
     viewMode,
     toolMode,
     wallThickness,
