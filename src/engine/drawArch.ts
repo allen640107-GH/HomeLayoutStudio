@@ -1077,7 +1077,11 @@ export function render2DScene(p: Render2DParams) {
       if (style === 'modern_luxe') {
         og.filter = 'saturate(0.42) contrast(1.08) brightness(0.95)';
       }
-      drawFurnitureLocal(og, item, style, false);
+      try {
+        drawFurnitureLocal(og, item, style, false);
+      } catch {
+        // Guard against extreme transient dimensions
+      }
       og.filter = 'none';
       og.restore();
 

@@ -335,13 +335,15 @@ export function roundRect(
   h: number,
   r: number
 ) {
-  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  const sw = Math.max(0, w);
+  const sh = Math.max(0, h);
+  const rr = Math.max(0, Math.min(r, sw / 2, sh / 2));
   ctx.beginPath();
   ctx.moveTo(x + rr, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rr);
-  ctx.arcTo(x + w, y + h, x, y + h, rr);
-  ctx.arcTo(x, y + h, x, y, rr);
-  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.arcTo(x + sw, y, x + sw, y + sh, rr);
+  ctx.arcTo(x + sw, y + sh, x, y + sh, rr);
+  ctx.arcTo(x, y + sh, x, y, rr);
+  ctx.arcTo(x, y, x + sw, y, rr);
   ctx.closePath();
 }
 
@@ -450,8 +452,8 @@ export function drawFurnitureLocal(
   style: RenderStyle,
   withShadow = true
 ) {
-  const w = item.width;
-  const h = item.depth;
+  const w = Math.max(10, Number.isFinite(item.width) ? item.width : 10);
+  const h = Math.max(10, Number.isFinite(item.depth) ? item.depth : 10);
   const x = -w / 2;
   const y = -h / 2;
   const col = item.color;
@@ -838,18 +840,19 @@ export function drawFurnitureLocal(
       noShadow(ctx);
 
       const cushions = [
-        [x + 16, y + 19, w * 0.28, h * 0.54 - 23],
-        [x + 16 + w * 0.28, y + 19, w * 0.28, h * 0.54 - 23],
-        [x + w * 0.61, y + 19, w * 0.39 - 18, h - 23],
+        [x + 16, y + 19, Math.max(4, w * 0.28), Math.max(4, h * 0.54 - 23)],
+        [x + 16 + w * 0.28, y + 19, Math.max(4, w * 0.28), Math.max(4, h * 0.54 - 23)],
+        [x + w * 0.61, y + 19, Math.max(4, w * 0.39 - 18), Math.max(4, h - 23)],
       ];
       cushions.forEach(([cx, cy, cw, ch]) => {
+        const outerR = Math.max(5, Math.max(cw, ch) * 0.75);
         const cg = ctx.createRadialGradient(
           cx + cw * 0.35,
           cy + ch * 0.35,
-          4,
+          Math.min(4, outerR * 0.3),
           cx + cw * 0.5,
           cy + ch * 0.5,
-          Math.max(cw, ch) * 0.75
+          outerR
         );
         cg.addColorStop(0, 'rgba(255,255,255,0.28)');
         cg.addColorStop(1, 'rgba(72,54,36,0.14)');
@@ -904,23 +907,25 @@ export function drawFurnitureLocal(
       noShadow(ctx);
 
       const seats = w > 190 ? 3 : 2;
-      const sw = (w - 34) / seats;
+      const sw = Math.max(6, (w - 34) / seats);
+      const seatH = Math.max(4, h - 23);
       for (let i = 0; i < seats; i++) {
         const sx = x + 17 + i * sw;
+        const outerR = Math.max(5, sw * 0.7);
         const cg = ctx.createRadialGradient(
           sx + sw * 0.35,
-          y + 30,
-          4,
+          y + Math.min(30, h * 0.45),
+          Math.min(4, outerR * 0.3),
           sx + sw * 0.5,
           0,
-          sw * 0.7
+          outerR
         );
         cg.addColorStop(0, 'rgba(255,255,255,0.28)');
         cg.addColorStop(1, 'rgba(72,54,36,0.14)');
         ctx.fillStyle = cg;
-        roundRect(ctx, sx, y + 19, sw - 2, h - 23, 6);
+        roundRect(ctx, sx, y + 19, Math.max(2, sw - 2), seatH, 6);
         ctx.fill();
-        strokeBevelRect(ctx, sx, y + 19, sw - 2, h - 23, 6, style);
+        strokeBevelRect(ctx, sx, y + 19, Math.max(2, sw - 2), seatH, 6, style);
       }
 
       setShadow(ctx, 5, 1, 2, 0.2);
@@ -2066,7 +2071,7 @@ export function drawFurnitureLocal(
       ctx.lineWidth = 1.3;
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
-      ctx.arc(0, 0, r - 7, 0, Math.PI * 2);
+      ctx.arc(0, 0, Math.max(1, r - 7), 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
       break;

@@ -5097,10 +5097,10 @@ export default function App() {
                   寬
                   <FreeNumberInput
                     value={selectedFurniture.width}
-                    min={0}
+                    min={10}
                     max={999}
                     onCommit={(val) =>
-                      updateSelectedFurniture({ width: Math.max(5, val) })
+                      updateSelectedFurniture({ width: Math.max(10, val) })
                     }
                     className="w-14 px-1.5 py-0.5 rounded-lg border border-[#D8CEBE] font-mono text-center bg-[#FAF8F4] outline-none focus:border-[#2A241F]"
                   />
@@ -5109,10 +5109,10 @@ export default function App() {
                   深
                   <FreeNumberInput
                     value={selectedFurniture.depth}
-                    min={0}
+                    min={10}
                     max={999}
                     onCommit={(val) =>
-                      updateSelectedFurniture({ depth: Math.max(5, val) })
+                      updateSelectedFurniture({ depth: Math.max(10, val) })
                     }
                     className="w-14 px-1.5 py-0.5 rounded-lg border border-[#D8CEBE] font-mono text-center bg-[#FAF8F4] outline-none focus:border-[#2A241F]"
                   />
@@ -5727,7 +5727,7 @@ export default function App() {
                 深度 (cm)
                 <FreeNumberInput
                   value={selectedCurved.depth}
-                  min={0}
+                  min={10}
                   max={120}
                   onCommit={(val) =>
                     updateSelectedCurved({ depth: Math.max(10, val) })
