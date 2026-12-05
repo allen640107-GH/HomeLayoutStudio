@@ -328,6 +328,7 @@ export default function App() {
   const [draftPolyline, setDraftPolyline] = useState<Point[]>([]);
   const [wallThickness, setWallThickness] = useState<12 | 15 | 20>(15);
   const [activeDoorType, setActiveDoorType] = useState<'swing' | 'sliding' | 'double_swing'>('swing');
+  const [activeWindowType, setActiveWindowType] = useState<'sliding' | 'fixed' | 'awning'>('sliding');
   const [draftWall, setDraftWall] = useState<{
     x1: number;
     y1: number;
@@ -3573,6 +3574,7 @@ export default function App() {
                 y2: Math.round(dw.y1 - dw.thick / 2),
                 t: dw.thick,
                 horiz: true,
+                windowType: activeWindowType,
               }
             : {
                 id: uid('win'),
@@ -3582,10 +3584,17 @@ export default function App() {
                 y2: Math.round(Math.max(dw.y1, dw.y2)),
                 t: dw.thick,
                 horiz: false,
+                windowType: activeWindowType,
               };
           updateCurrentUnit((u) => ({ ...u, windows: [...u.windows, newWin] }));
           setSelectedId(newWin.id!);
-          showToast(`已鎖牆建立 ${len} cm 標準窗戶（厚 ${dw.thick} cm）`);
+          const winLabel =
+            activeWindowType === 'fixed'
+              ? '單片固定玻璃窗'
+              : activeWindowType === 'awning'
+                ? '外推窗'
+                : '一般橫拉窗';
+          showToast(`已鎖牆建立 ${len} cm ${winLabel}（厚 ${dw.thick} cm）`);
         }
       }
       return;
@@ -4699,6 +4708,33 @@ export default function App() {
                   }`}
                 >
                   {dt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {toolMode === 'place_window' && (
+          <div className="col-span-2 flex items-center justify-between gap-1 px-2 py-1.5 rounded-xl bg-[#EDF3F6] border border-[#CADAE2]">
+            <span className="text-[10px] font-bold text-[#3C5B6A]">窗型</span>
+            <div className="flex gap-1">
+              {(
+                [
+                  { id: 'sliding', label: '一般' },
+                  { id: 'fixed', label: '單片' },
+                  { id: 'awning', label: '外推' },
+                ] as const
+              ).map((wt) => (
+                <button
+                  key={wt.id}
+                  onClick={() => setActiveWindowType(wt.id)}
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
+                    activeWindowType === wt.id
+                      ? 'bg-[#4B6B7A] text-white'
+                      : 'bg-white text-[#3F535E] hover:bg-[#F5FAFC]'
+                  }`}
+                >
+                  {wt.label}
                 </button>
               ))}
             </div>
@@ -6694,6 +6730,7 @@ export default function App() {
           })()}
 
           {selectedWindow && viewMode !== 'iso' && (() => {
+            const curWinType = selectedWindow.windowType || 'sliding';
             const winLen = Math.round(
               selectedWindow.horiz
                 ? Math.abs(selectedWindow.x2 - selectedWindow.x1)
@@ -6702,6 +6739,47 @@ export default function App() {
             return (
               <div className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-white/96 backdrop-blur-md border border-[#D8CEBE] rounded-2xl shadow-xl px-3.5 py-2 flex flex-wrap items-center justify-center gap-2 text-xs max-w-[95%] z-20">
                 <span className="font-bold text-[#4B6B7A]">窗戶微調</span>
+                <div
+                  className="flex items-center gap-0.5 bg-[#EDF3F6] p-0.5 rounded-xl border border-[#CADAE2]"
+                  title="即時切換一般橫拉窗、單片固定玻璃或外推窗"
+                >
+                  {(
+                    [
+                      { id: 'sliding', label: '一般窗' },
+                      { id: 'fixed', label: '單片玻璃' },
+                      { id: 'awning', label: '外推窗' },
+                    ] as const
+                  ).map((wt) => (
+                    <button
+                      key={wt.id}
+                      onClick={() =>
+                        updateSelectedWindow((win) => ({
+                          ...win,
+                          windowType: wt.id,
+                        }))
+                      }
+                      className={`px-2 py-0.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                        curWinType === wt.id
+                          ? 'bg-[#4B6B7A] text-white shadow-xs'
+                          : 'text-[#3F535E] hover:bg-white/80'
+                      }`}
+                    >
+                      {wt.label}
+                    </button>
+                  ))}
+                </div>
+                {curWinType === 'awning' && (
+                  <button
+                    onClick={() =>
+                      updateSelectedWindow((win) => ({ ...win, flip: !win.flip }))
+                    }
+                    className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
+                    title="切換外推窗開啟方向（朝牆內／朝牆外）"
+                  >
+                    <FlipVertical2 className="w-3.5 h-3.5" />
+                    翻轉外推側
+                  </button>
+                )}
                 <label className="flex items-center gap-1 text-[#5B5045]">
                   寬
                   <FreeNumberInput

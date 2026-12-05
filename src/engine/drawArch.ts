@@ -415,7 +415,75 @@ function drawCNSWindow(ctx: CanvasRenderingContext2D, win: ArchWindow, style: Re
   ctx.fillRect(0, 0, jambW, t);
   ctx.fillRect(len - jambW, 0, jambW, t);
 
-  // 3. Continuous longitudinal centerline / track bar (貫穿左右的中間橫向軌道線)
+  const winType = win.windowType || 'sliding';
+  const innerLen = Math.max(8, len - jambW * 2);
+
+  if (winType === 'fixed') {
+    // 單片固定玻璃（無雙扇交疊，單一連續置中玻璃片）
+    const paneH = Math.max(3, t * 0.34);
+    const paneY = (t - paneH) / 2;
+    ctx.fillStyle = isBw ? '#FFFFFF' : 'rgba(170, 214, 232, 0.58)';
+    ctx.strokeStyle = isBw ? '#1E1E1E' : '#2F5566';
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(jambW, paneY, innerLen, paneH);
+    ctx.strokeRect(jambW, paneY, innerLen, paneH);
+    // Center hairline glazing line
+    ctx.strokeStyle = isBw ? '#444444' : 'rgba(47, 85, 102, 0.55)';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(jambW, t * 0.5);
+    ctx.lineTo(len - jambW, t * 0.5);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (winType === 'awning') {
+    // 外推窗（牆內單片窗扇＋朝外推出的虛線開啟投影與外推窗扇）
+    const paneH = Math.max(2.8, t * 0.28);
+    const paneY = (t - paneH) / 2;
+    ctx.fillStyle = isBw ? '#FFFFFF' : 'rgba(170, 214, 232, 0.55)';
+    ctx.strokeStyle = isBw ? '#1E1E1E' : '#2F5566';
+    ctx.lineWidth = 1.15;
+    ctx.fillRect(jambW, paneY, innerLen, paneH);
+    ctx.strokeRect(jambW, paneY, innerLen, paneH);
+
+    // Outward projection distance & side (flippable via win.flip)
+    const pushDist = Math.min(26, Math.max(14, len * 0.22));
+    const dir = win.flip ? -1 : 1;
+    const baseEdgeY = win.flip ? 0 : t;
+    const outY = baseEdgeY + dir * pushDist;
+
+    // Dashed projection side arms & outward-opening V lines
+    ctx.strokeStyle = isBw ? 'rgba(30, 30, 30, 0.65)' : 'rgba(47, 85, 102, 0.72)';
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(jambW, baseEdgeY);
+    ctx.lineTo(jambW + innerLen * 0.08, outY);
+    ctx.moveTo(len - jambW, baseEdgeY);
+    ctx.lineTo(len - jambW - innerLen * 0.08, outY);
+    // Converging center V-brace (classic awning/projecting window symbol)
+    ctx.moveTo(jambW, baseEdgeY);
+    ctx.lineTo(len * 0.5, outY);
+    ctx.lineTo(len - jambW, baseEdgeY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Projected outward sash leaf bar
+    const outBarX = jambW + innerLen * 0.06;
+    const outBarW = innerLen * 0.88;
+    ctx.fillStyle = isBw ? '#FFFFFF' : 'rgba(154, 210, 232, 0.78)';
+    ctx.strokeStyle = isBw ? '#1E1E1E' : '#24586E';
+    ctx.lineWidth = 1.25;
+    ctx.fillRect(outBarX, outY - 1.8, outBarW, 3.6);
+    ctx.strokeRect(outBarX, outY - 1.8, outBarW, 3.6);
+
+    ctx.restore();
+    return;
+  }
+
+  // 3. Standard Sliding Window: Continuous longitudinal centerline / track bar (貫穿左右的中間橫向軌道線)
   ctx.strokeStyle = isBw ? '#1E1E1E' : '#4C443C';
   ctx.lineWidth = 1.1;
   ctx.beginPath();
@@ -424,7 +492,6 @@ function drawCNSWindow(ctx: CanvasRenderingContext2D, win: ArchWindow, style: Re
   ctx.stroke();
 
   // 4. Left & right staggered glass window sashes (左右兩片交錯玻璃窗扇)
-  const innerLen = Math.max(8, len - jambW * 2);
   const overlap = Math.min(4, innerLen * 0.06);
   const sashLen = innerLen * 0.5 + overlap;
   const sashH = Math.max(2.6, t * 0.24);
@@ -444,7 +511,7 @@ function drawCNSWindow(ctx: CanvasRenderingContext2D, win: ArchWindow, style: Re
   ctx.strokeRect(len - jambW - sashLen, botY, sashLen, sashH);
 
   // Center meeting stile ticks (中央勾疊料小豎線)
-  ctx.strokeStyle = '#3E3731';
+  ctx.strokeStyle = isBw ? '#1E1E1E' : '#3E3731';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.moveTo(len * 0.5, topY);

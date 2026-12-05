@@ -175,6 +175,10 @@ export interface ArchWindow {
   y2: number;
   t: number;
   horiz: boolean;
+  /** 窗戶型式：sliding=一般橫拉窗（預設）、fixed=單片固定玻璃、awning=外推窗 */
+  windowType?: 'sliding' | 'fixed' | 'awning';
+  /** 外推窗專用：翻轉外推方向（朝牆內／朝牆外） */
+  flip?: boolean;
 }
 
 export interface ArchSlidingDoor {
