@@ -461,7 +461,7 @@ function drawCNSDoor(
   ctx.save();
   const doorType = d.doorType || 'swing';
 
-  // --- 1. SLIDING DOOR (橫／直雙向支援，標準 CNS 雙軌交錯拉門＋滑向箭頭) ---
+  // --- 1. SLIDING DOOR (橫／直雙向支援，單片滑門＋透明門洞露地坪＋滑向箭頭) ---
   if (doorType === 'sliding') {
     const isH = d.jambAxis === 'x';
     const sx = isH ? Math.min(d.jamb1, d.jamb2) : d.jambPos;
@@ -476,53 +476,54 @@ function drawCNSDoor(
       ctx.rotate(Math.PI / 2);
     }
 
-    // Track cavity background
-    ctx.fillStyle = '#F5F2EB';
-    ctx.fillRect(0, 0, len, t);
-    ctx.strokeStyle = isSelected ? '#1E82A0' : '#4C443C';
-    ctx.lineWidth = isSelected ? 1.8 : 1.2;
+    // Transparent opening (no opaque white fill — floor material shows right through!)
+    // Left & right jamb blocks (matches swing/double door jamb styling)
+    ctx.fillStyle = isSelected ? '#1E82A0' : d.entry ? '#5E4632' : '#7D6650';
+    ctx.fillRect(0, 0, 4, t);
+    ctx.fillRect(len - 4, 0, 4, t);
+
+    // Subtle dashed center track guide line across the transparent opening
+    ctx.strokeStyle = isSelected
+      ? 'rgba(30, 130, 160, 0.72)'
+      : 'rgba(92, 76, 60, 0.45)';
+    ctx.lineWidth = isSelected ? 1.5 : 1.1;
+    ctx.setLineDash([4, 3]);
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(len, 0);
-    ctx.moveTo(0, t);
-    ctx.lineTo(len, t);
+    ctx.moveTo(4, t / 2);
+    ctx.lineTo(len - 4, t / 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Single architectural sliding door leaf (slightly ajar to show track & transparent floor)
+    const innerW = Math.max(24, len - 8);
+    const leafW = innerW * 0.76;
+    const leafH = 5.2;
+    const leafX = d.ccw ? len - 4 - leafW : 4;
+    const leafY = t / 2 - leafH / 2;
+
+    if (showShadows) setShadow(ctx, 4, 1, 2, 0.22);
+    ctx.fillStyle = isSelected ? '#2C8EB0' : d.entry ? '#7B5B3E' : '#C9AA85';
+    roundRect(ctx, leafX, leafY, leafW, leafH, 1.5);
+    ctx.fill();
+    noShadow(ctx);
+    ctx.strokeStyle = isSelected ? '#0F5266' : '#4A3A2C';
+    ctx.lineWidth = isSelected ? 1.5 : 1.1;
     ctx.stroke();
 
-    // Left & right jamb blocks
-    ctx.fillStyle = isSelected ? '#1E82A0' : '#5E4632';
-    ctx.fillRect(0, 0, 5, t);
-    ctx.fillRect(len - 5, 0, 5, t);
-
-    // Two overlapping sliding door panels (upper & lower tracks)
-    const pw = (len - 10) * 0.54;
-    const pH = Math.max(3.5, t * 0.32);
-    ctx.fillStyle = isSelected
-      ? 'rgba(44, 142, 176, 0.35)'
-      : 'rgba(176, 216, 232, 0.58)';
-    ctx.strokeStyle = isSelected ? '#0F5266' : '#3E5E6E';
+    // Subtle directional sliding arrow alongside the door
+    ctx.strokeStyle = isSelected ? '#1E82A0' : 'rgba(72, 60, 48, 0.65)';
     ctx.lineWidth = 1.25;
-
-    const p1x = d.ccw ? len - 5 - pw : 5;
-    const p2x = d.ccw ? 5 : len - 5 - pw;
-    ctx.fillRect(p1x, t * 0.16, pw, pH);
-    ctx.strokeRect(p1x, t * 0.16, pw, pH);
-    ctx.fillRect(p2x, t * 0.52, pw, pH);
-    ctx.strokeRect(p2x, t * 0.52, pw, pH);
-
-    // Subtle directional sliding arrow
-    ctx.strokeStyle = isSelected ? '#1E82A0' : 'rgba(72, 96, 108, 0.65)';
-    ctx.lineWidth = 1.25;
-    const ay = t + 9;
-    const a1 = len * 0.28;
-    const a2 = len * 0.72;
+    const ay = t + 7;
+    const a1 = len * 0.24;
+    const a2 = len * 0.76;
     const tip = d.ccw ? a1 : a2;
     const dir = d.ccw ? 1 : -1;
     ctx.beginPath();
     ctx.moveTo(a1, ay);
     ctx.lineTo(a2, ay);
-    ctx.moveTo(tip + dir * 7, ay - 3.5);
+    ctx.moveTo(tip + dir * 6.5, ay - 3.2);
     ctx.lineTo(tip, ay);
-    ctx.lineTo(tip + dir * 7, ay + 3.5);
+    ctx.lineTo(tip + dir * 6.5, ay + 3.2);
     ctx.stroke();
 
     ctx.restore();

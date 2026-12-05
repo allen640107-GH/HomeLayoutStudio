@@ -2246,7 +2246,7 @@ export default function App() {
       const horizOpening = snap.horiz;
       const wt = snap.wallT;
       pushHistory();
-      const doorW = activeDoorType === 'swing' ? 90 : 160;
+      const doorW = activeDoorType === 'double_swing' ? 160 : 90;
       const newDoor: ArchDoor = horizOpening
         ? {
             id: uid('door'),
@@ -5599,9 +5599,9 @@ export default function App() {
                         if (prevType === dt.id) return d;
                         const center = (d.jamb1 + d.jamb2) / 2;
                         let nextW = d.w;
-                        if (prevType === 'swing' && (dt.id === 'sliding' || dt.id === 'double_swing') && d.w <= 105) {
+                        if (prevType !== 'double_swing' && dt.id === 'double_swing' && d.w <= 105) {
                           nextW = 160;
-                        } else if (dt.id === 'swing' && d.w >= 140) {
+                        } else if (prevType === 'double_swing' && dt.id !== 'double_swing' && d.w >= 140) {
                           nextW = 90;
                         }
                         const j1 = Math.round(center - nextW / 2);
