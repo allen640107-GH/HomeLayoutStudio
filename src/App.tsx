@@ -329,6 +329,7 @@ export default function App() {
   const [wallThickness, setWallThickness] = useState<12 | 15 | 20>(15);
   const [activeDoorType, setActiveDoorType] = useState<'swing' | 'sliding' | 'double_swing'>('swing');
   const [activeWindowType, setActiveWindowType] = useState<'sliding' | 'fixed' | 'awning'>('sliding');
+  const [activeWallCabinetType, setActiveWallCabinetType] = useState<'cabinet' | 'wardrobe'>('cabinet');
   const [draftWall, setDraftWall] = useState<{
     x1: number;
     y1: number;
@@ -2228,12 +2229,100 @@ export default function App() {
       return;
     }
 
-    // 2. Wall-Locked Straight Cabinet (I-Shape: 2 OSNAP clicks -> exact cabinet!)
+    // Helper: 將「沿牆繪製的靠牆側折線」自動往室內側內縮 depth/2，使櫃體靠牆背板 100% 切齊建立的線條！
+    const offsetWallPolylineToCenterline = (
+      pts: Point[],
+      depth: number
+    ): { centerPts: Point[]; sideSign: 1 | -1 } => {
+      if (pts.length < 2) return { centerPts: pts, sideSign: 1 };
+      const segs: { p1: Point; p2: Point; tx: number; ty: number; nx: number; ny: number }[] = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const dx = pts[i + 1].x - pts[i].x;
+        const dy = pts[i + 1].y - pts[i].y;
+        const len = Math.hypot(dx, dy);
+        if (len < 1) continue;
+        const tx = dx / len;
+        const ty = dy / len;
+        segs.push({ p1: pts[i], p2: pts[i + 1], tx, ty, nx: -ty, ny: tx });
+      }
+      if (segs.length === 0) return { centerPts: pts, sideSign: 1 };
+
+      const isInsideWall = (px: number, py: number) =>
+        unit.walls.some(
+          (w) => px >= w.x + 0.5 && px <= w.x + w.w - 0.5 && py >= w.y + 0.5 && py <= w.y + w.h - 0.5
+        );
+
+      let plusWallHits = 0;
+      let minusWallHits = 0;
+      for (const s of segs) {
+        const mx = (s.p1.x + s.p2.x) / 2;
+        const my = (s.p1.y + s.p2.y) / 2;
+        if (isInsideWall(mx + s.nx * 8, my + s.ny * 8)) plusWallHits++;
+        if (isInsideWall(mx - s.nx * 8, my - s.ny * 8)) minusWallHits++;
+      }
+
+      let sideSign: 1 | -1 = 1;
+      if (plusWallHits !== minusWallHits) {
+        sideSign = plusWallHits < minusWallHits ? 1 : -1;
+      } else if (segs.length >= 2) {
+        // Concave interior of the first L-turn is naturally the room side
+        const cross = segs[0].tx * segs[1].ty - segs[0].ty * segs[1].tx;
+        if (Math.abs(cross) > 0.05) {
+          sideSign = cross > 0 ? 1 : -1;
+        }
+      } else {
+        // Fallback: face toward room center
+        const s = segs[0];
+        const mx = (s.p1.x + s.p2.x) / 2;
+        const my = (s.p1.y + s.p2.y) / 2;
+        const dPlus = Math.hypot(mx + s.nx * 20 - unit.W / 2, my + s.ny * 20 - unit.H / 2);
+        const dMinus = Math.hypot(mx - s.nx * 20 - unit.W / 2, my - s.ny * 20 - unit.H / 2);
+        sideSign = dPlus <= dMinus ? 1 : -1;
+      }
+
+      const dHalf = depth / 2;
+      const offsetLines = segs.map((s) => ({
+        ax: s.p1.x + sideSign * dHalf * s.nx,
+        ay: s.p1.y + sideSign * dHalf * s.ny,
+        bx: s.p2.x + sideSign * dHalf * s.nx,
+        by: s.p2.y + sideSign * dHalf * s.ny,
+        tx: s.tx,
+        ty: s.ty,
+      }));
+
+      const out: Point[] = [
+        { x: Math.round(offsetLines[0].ax * 2) / 2, y: Math.round(offsetLines[0].ay * 2) / 2 },
+      ];
+      for (let i = 0; i < offsetLines.length - 1; i++) {
+        const l1 = offsetLines[i];
+        const l2 = offsetLines[i + 1];
+        const det = l1.tx * l2.ty - l1.ty * l2.tx;
+        if (Math.abs(det) > 0.05) {
+          const dx = l2.ax - l1.ax;
+          const dy = l2.ay - l1.ay;
+          const t = (dx * l2.ty - dy * l2.tx) / det;
+          out.push({
+            x: Math.round((l1.ax + t * l1.tx) * 2) / 2,
+            y: Math.round((l1.ay + t * l1.ty) * 2) / 2,
+          });
+        } else {
+          out.push({
+            x: Math.round(((l1.bx + l2.ax) / 2) * 2) / 2,
+            y: Math.round(((l1.by + l2.ay) / 2) * 2) / 2,
+          });
+        }
+      }
+      const last = offsetLines[offsetLines.length - 1];
+      out.push({ x: Math.round(last.bx * 2) / 2, y: Math.round(last.by * 2) / 2 });
+      return { centerPts: out, sideSign };
+    };
+
+    // 2. Wall-Locked Straight Cabinet (I-Shape: 2 OSNAP clicks -> back edge strictly flush on drawn wall line!)
     if (toolMode === 'wall_cabinet_i') {
       const snappedPt = findOsnapPoint(rawPt, false) || rawPt;
       if (draftPolyline.length === 0) {
         setDraftPolyline([snappedPt]);
-        showToast('已鎖定起點，請點選牆面終點建立一字型系統櫃');
+        showToast('已鎖定靠牆起點，請點選牆面終點建立一字櫃');
       } else {
         const p1 = draftPolyline[0];
         let p2 = snappedPt;
@@ -2242,26 +2331,33 @@ export default function App() {
         const len = Math.round(Math.hypot(p2.x - p1.x, p2.y - p1.y));
         if (len >= 20) {
           pushHistory();
-          const deg = Math.round(
-            ((Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180) / Math.PI + 360) % 360
-          );
+          const isWardrobe = activeWallCabinetType === 'wardrobe';
+          const cabDepth = isWardrobe ? 60 : 42;
+          const { centerPts, sideSign } = offsetWallPolylineToCenterline([p1, p2], cabDepth);
+          const baseDeg =
+            ((Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180) / Math.PI + 360) % 360;
+          const deg = Math.round(sideSign === 1 ? baseDeg : (baseDeg + 180) % 360);
+          const cx = (centerPts[0].x + centerPts[1].x) / 2;
+          const cy = (centerPts[0].y + centerPts[1].y) / 2;
           const newCab: FurnitureItem = {
             id: uid('f'),
-            type: 'wardrobe',
-            label: '沿牆一字櫃',
-            x: Math.round((p1.x + p2.x) / 2),
-            y: Math.round((p1.y + p2.y) / 2),
+            type: activeWallCabinetType,
+            label: isWardrobe ? '沿牆衣櫥' : '沿牆一字系統櫃',
+            x: Math.round(cx * 2) / 2,
+            y: Math.round(cy * 2) / 2,
             width: len,
-            depth: 58,
-            height3d: 64,
+            depth: cabDepth,
+            height3d: isWardrobe ? 64 : 36,
             rotation: deg,
-            color: '#DAC8B2',
-            shadeColor: '#B59E84',
+            color: isWardrobe ? '#DAC8B2' : '#D6C0A5',
+            shadeColor: isWardrobe ? '#B59E84' : '#AE9476',
             zLayer: 'furniture',
           };
           setFurniture((prev) => [...prev, newCab]);
           setSelectedId(newCab.id);
-          showToast(`已沿牆建立 ${len} cm 一字型系統櫃！可拖曳微調貼牆側與深度`);
+          showToast(
+            `已貼牆建立 ${len} cm ${isWardrobe ? '衣櫥' : '系統櫃'}（靠牆背板已切齊線條）！底部可隨時切換系統櫃／衣櫥`
+          );
         }
         setDraftPolyline([]);
         setOsnapPoint(null);
@@ -2270,7 +2366,7 @@ export default function App() {
       return;
     }
 
-    // 3. Wall-Locked L-Shape Cabinet (3 OSNAP clicks -> crisp L-corner cabinet!)
+    // 3. Wall-Locked L-Shape Cabinet (3 OSNAP clicks -> back edge strictly flush on drawn L wall lines!)
     if (toolMode === 'wall_cabinet_l') {
       const snappedPt = findOsnapPoint(rawPt, false) || rawPt;
       const nextPts = [...draftPolyline];
@@ -2291,17 +2387,19 @@ export default function App() {
         setDraftPolyline(nextPts);
         showToast(
           nextPts.length === 1
-            ? '請點選 L 型轉角端點'
-            : '請點選 L 型終點（自動完成直角轉角櫃）'
+            ? '請點選 L 型靠牆轉角端點'
+            : '請點選 L 型靠牆終點（櫃背將自動切齊所繪線條）'
         );
       } else {
         pushHistory();
+        const lDepth = 45;
+        const { centerPts } = offsetWallPolylineToCenterline(nextPts, lDepth);
         const newLCab: CurvedCabinetItem = {
           id: uid('cab'),
           label: '沿牆 L 型轉角櫃',
           kind: 'cabinet',
-          points: nextPts,
-          depth: 45,
+          points: centerPts,
+          depth: lDepth,
           cornerRadius: 0, // 預設直角 L 型，使用者可拉弧度變圓弧！
           color: '#D6C0A5',
           shadeColor: '#AE9476',
@@ -2311,7 +2409,7 @@ export default function App() {
         setDraftPolyline([]);
         setOsnapPoint(null);
         setToolMode('select');
-        showToast('已鎖牆建立 L 型轉角櫃！下方可自由調深度或轉圓弧');
+        showToast('已貼牆建立 L 型轉角櫃（靠牆側切齊線條）！下方可自由調深度或轉圓弧');
       }
       return;
     }
@@ -3710,11 +3808,85 @@ export default function App() {
       return;
     }
     pushHistory();
+    const cabDepth = 40;
+    // Offset drawn wall polyline inward by depth/2 so the drawn line IS the wall-touching back edge!
+    const segs: { p1: Point; p2: Point; tx: number; ty: number; nx: number; ny: number }[] = [];
+    for (let i = 0; i < draftPolyline.length - 1; i++) {
+      const dx = draftPolyline[i + 1].x - draftPolyline[i].x;
+      const dy = draftPolyline[i + 1].y - draftPolyline[i].y;
+      const len = Math.hypot(dx, dy);
+      if (len < 1) continue;
+      const tx = dx / len;
+      const ty = dy / len;
+      segs.push({ p1: draftPolyline[i], p2: draftPolyline[i + 1], tx, ty, nx: -ty, ny: tx });
+    }
+    let finalPts = draftPolyline;
+    if (segs.length > 0) {
+      const isInsideWall = (px: number, py: number) =>
+        unit.walls.some(
+          (w) => px >= w.x + 0.5 && px <= w.x + w.w - 0.5 && py >= w.y + 0.5 && py <= w.y + w.h - 0.5
+        );
+      let plusHits = 0;
+      let minusHits = 0;
+      for (const s of segs) {
+        const mx = (s.p1.x + s.p2.x) / 2;
+        const my = (s.p1.y + s.p2.y) / 2;
+        if (isInsideWall(mx + s.nx * 8, my + s.ny * 8)) plusHits++;
+        if (isInsideWall(mx - s.nx * 8, my - s.ny * 8)) minusHits++;
+      }
+      let sideSign: 1 | -1 = 1;
+      if (plusHits !== minusHits) {
+        sideSign = plusHits < minusHits ? 1 : -1;
+      } else if (segs.length >= 2) {
+        const cross = segs[0].tx * segs[1].ty - segs[0].ty * segs[1].tx;
+        if (Math.abs(cross) > 0.05) sideSign = cross > 0 ? 1 : -1;
+      } else {
+        const s = segs[0];
+        const mx = (s.p1.x + s.p2.x) / 2;
+        const my = (s.p1.y + s.p2.y) / 2;
+        const dP = Math.hypot(mx + s.nx * 20 - unit.W / 2, my + s.ny * 20 - unit.H / 2);
+        const dM = Math.hypot(mx - s.nx * 20 - unit.W / 2, my - s.ny * 20 - unit.H / 2);
+        sideSign = dP <= dM ? 1 : -1;
+      }
+      const dHalf = cabDepth / 2;
+      const oLines = segs.map((s) => ({
+        ax: s.p1.x + sideSign * dHalf * s.nx,
+        ay: s.p1.y + sideSign * dHalf * s.ny,
+        bx: s.p2.x + sideSign * dHalf * s.nx,
+        by: s.p2.y + sideSign * dHalf * s.ny,
+        tx: s.tx,
+        ty: s.ty,
+      }));
+      const out: Point[] = [
+        { x: Math.round(oLines[0].ax * 2) / 2, y: Math.round(oLines[0].ay * 2) / 2 },
+      ];
+      for (let i = 0; i < oLines.length - 1; i++) {
+        const l1 = oLines[i];
+        const l2 = oLines[i + 1];
+        const det = l1.tx * l2.ty - l1.ty * l2.tx;
+        if (Math.abs(det) > 0.05) {
+          const t = ((l2.ax - l1.ax) * l2.ty - (l2.ay - l1.ay) * l2.tx) / det;
+          out.push({
+            x: Math.round((l1.ax + t * l1.tx) * 2) / 2,
+            y: Math.round((l1.ay + t * l1.ty) * 2) / 2,
+          });
+        } else {
+          out.push({
+            x: Math.round(((l1.bx + l2.ax) / 2) * 2) / 2,
+            y: Math.round(((l1.by + l2.ay) / 2) * 2) / 2,
+          });
+        }
+      }
+      const last = oLines[oLines.length - 1];
+      out.push({ x: Math.round(last.bx * 2) / 2, y: Math.round(last.by * 2) / 2 });
+      finalPts = out;
+    }
+
     const newCab: CurvedCabinetItem = {
       id: uid('cab'),
       label: '訂製圓弧邊櫃',
-      points: draftPolyline,
-      depth: 40,
+      points: finalPts,
+      depth: cabDepth,
       cornerRadius: 32,
       color: '#D6C0A5',
       shadeColor: '#AE9476',
@@ -3724,7 +3896,7 @@ export default function App() {
     setDraftPolyline([]);
     setOsnapPoint(null);
     setToolMode('select');
-    showToast('已建立圓弧轉角邊櫃！可在下方調整深度與轉角弧度');
+    showToast('已貼牆建立圓弧轉角邊櫃（靠牆側切齊線條）！可在下方調整深度與轉角弧度');
   };
 
   const buildExportState = () => ({
@@ -4397,6 +4569,32 @@ export default function App() {
           <Spline className="w-3.5 h-3.5" />
           圓弧邊櫃
         </button>
+
+        {toolMode === 'wall_cabinet_i' && (
+          <div className="col-span-2 flex items-center justify-between gap-1 px-2 py-1.5 rounded-xl bg-[#F3EDE3] border border-[#DED2C0]">
+            <span className="text-[10px] font-bold text-[#6E5B47]">櫃型</span>
+            <div className="flex gap-1">
+              {(
+                [
+                  { id: 'cabinet', label: '系統櫃' },
+                  { id: 'wardrobe', label: '衣櫥' },
+                ] as const
+              ).map((ct) => (
+                <button
+                  key={ct.id}
+                  onClick={() => setActiveWallCabinetType(ct.id)}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
+                    activeWallCabinetType === ct.id
+                      ? 'bg-[#2A241F] text-white'
+                      : 'bg-white text-[#5B5045] hover:bg-[#FAF7F2]'
+                  }`}
+                >
+                  {ct.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <button
           onClick={() => {
@@ -6242,6 +6440,40 @@ export default function App() {
                 >
                   <FlipVertical2 className="w-3.5 h-3.5" />
                 </button>
+
+                {(selectedFurniture.type === 'cabinet' ||
+                  selectedFurniture.type === 'wardrobe') && (
+                  <div
+                    className="flex items-center gap-0.5 bg-[#F3EDE3] p-0.5 rounded-xl border border-[#DED2C0]"
+                    title="即時切換為一般收納系統櫃或衣櫥"
+                  >
+                    {(
+                      [
+                        { id: 'cabinet', label: '系統櫃', depth: 42, h3d: 36, name: '一字系統櫃' },
+                        { id: 'wardrobe', label: '衣櫥', depth: 60, h3d: 64, name: '一字衣櫥' },
+                      ] as const
+                    ).map((ct) => (
+                      <button
+                        key={ct.id}
+                        onClick={() =>
+                          updateSelectedFurniture({
+                            type: ct.id,
+                            label: ct.name,
+                            depth: ct.depth,
+                            height3d: ct.h3d,
+                          })
+                        }
+                        className={`px-2 py-0.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                          selectedFurniture.type === ct.id
+                            ? 'bg-[#2A241F] text-white shadow-xs'
+                            : 'text-[#5B5045] hover:bg-white/80'
+                        }`}
+                      >
+                        {ct.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {selectedFurniture.type === 'bath_shower_swing' && (() => {
                   const curDoorW = Math.min(
