@@ -304,6 +304,8 @@ export default function App() {
     | { kind: 'furniture'; data: FurnitureItem }
     | { kind: 'curved'; data: CurvedCabinetItem }
     | { kind: 'text'; data: TextAnnotation }
+    | { kind: 'wall'; data: ArchWall }
+    | { kind: 'patch'; data: CustomFloorPatch }
     | null
   >(null);
   const pasteCountRef = useRef<number>(0);
@@ -1233,8 +1235,28 @@ export default function App() {
       setClipboard({ kind: 'text', data: { ...t } });
       pasteCountRef.current = 0;
       showToast('已複製文字標註，按 Ctrl+V 或點貼上即可放置');
+      return;
     }
-  }, [selectedId, furniture, curvedCabinets, textAnnotations, showToast]);
+    const w = unit.walls.find((x) => x.id === selectedId);
+    if (w) {
+      setClipboard({ kind: 'wall', data: { ...w } });
+      pasteCountRef.current = 0;
+      showToast(`已複製牆線 (${Math.round(w.w)}×${Math.round(w.h)} cm)，按 Ctrl+V 或點貼上即可放置`);
+      return;
+    }
+    const cp = customPatches.find((x) => x.id === selectedId);
+    if (cp) {
+      setClipboard({
+        kind: 'patch',
+        data: {
+          ...cp,
+          points: cp.points ? cp.points.map((p) => ({ ...p })) : undefined,
+        },
+      });
+      pasteCountRef.current = 0;
+      showToast(`已複製地坪圖塊「${cp.label}」，按 Ctrl+V 或點貼上即可放置`);
+    }
+  }, [selectedId, furniture, curvedCabinets, textAnnotations, unit.walls, customPatches, showToast]);
 
   const handlePasteClipboard = useCallback(() => {
     if (!clipboard) return;
@@ -1274,8 +1296,39 @@ export default function App() {
       setTextAnnotations((prev) => [...prev, copy]);
       setSelectedId(copy.id);
       showToast('已貼上文字標註');
+    } else if (clipboard.kind === 'wall') {
+      const copy: ArchWall = {
+        ...clipboard.data,
+        id: uid('wall'),
+        x: Math.round((clipboard.data.x + offset) * 2) / 2,
+        y: Math.round((clipboard.data.y + offset) * 2) / 2,
+        locked: false,
+      };
+      updateCurrentUnit((u) => ({
+        ...u,
+        walls: [...u.walls, copy],
+      }));
+      setSelectedId(copy.id!);
+      showToast(`已貼上牆線 (${Math.round(copy.w)}×${Math.round(copy.h)} cm)`);
+    } else if (clipboard.kind === 'patch') {
+      const copy: CustomFloorPatch = {
+        ...clipboard.data,
+        id: uid('patch'),
+        x: Math.round(clipboard.data.x + offset),
+        y: Math.round(clipboard.data.y + offset),
+        points: clipboard.data.points
+          ? clipboard.data.points.map((p) => ({
+              x: Math.round(p.x + offset),
+              y: Math.round(p.y + offset),
+            }))
+          : undefined,
+        locked: false,
+      };
+      setCustomPatches((prev) => [...prev, copy]);
+      setSelectedId(copy.id);
+      showToast(`已貼上地坪圖塊「${copy.label}」`);
     }
-  }, [clipboard, pushHistory, showToast]);
+  }, [clipboard, pushHistory, updateCurrentUnit, showToast]);
 
   // Keyboard shortcuts (Delete, Undo, Copy, Paste, Escape)
   useEffect(() => {
@@ -5845,6 +5898,24 @@ export default function App() {
                   </button>
                 )}
                 <button
+                  onClick={handleCopySelected}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F3EDE3] hover:bg-[#E7DAC6] text-[#3F362E] font-bold cursor-pointer"
+                  title="複製此地坪圖塊 (Ctrl+C)"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  複製
+                </button>
+                {clipboard && (
+                  <button
+                    onClick={handlePasteClipboard}
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#EBF3F7] hover:bg-[#D7E8F0] text-[#246D8A] font-bold cursor-pointer"
+                    title="貼上已複製物件 (Ctrl+V)"
+                  >
+                    <Clipboard className="w-3.5 h-3.5" />
+                    貼上
+                  </button>
+                )}
+                <button
                   onClick={() => {
                     updateSelectedPatch({ locked: true });
                     setSelectedId(null);
@@ -5926,6 +5997,24 @@ export default function App() {
                     →
                   </button>
                 </div>
+                <button
+                  onClick={handleCopySelected}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F3EDE3] hover:bg-[#E7DAC6] text-[#3F362E] font-bold cursor-pointer"
+                  title="複製此牆線 (Ctrl+C)"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  複製
+                </button>
+                {clipboard && (
+                  <button
+                    onClick={handlePasteClipboard}
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#EBF3F7] hover:bg-[#D7E8F0] text-[#246D8A] font-bold cursor-pointer"
+                    title="貼上已複製物件 (Ctrl+V)"
+                  >
+                    <Clipboard className="w-3.5 h-3.5" />
+                    貼上
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     updateSelectedWall({ locked: true });

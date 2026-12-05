@@ -92,6 +92,7 @@ export type FurnitureCategory =
   | 'living'
   | 'bedroom'
   | 'dining'
+  | 'bathroom'
   | 'appliance'
   | 'decor';
 
@@ -129,7 +130,17 @@ export type FurnitureType =
   | 'plant_monstera'
   | 'plant_olive'
   | 'plant_palm'
-  | 'plant_cactus';
+  | 'plant_cactus'
+  | 'bath_toilet'
+  | 'bath_urinal'
+  | 'bath_vanity'
+  | 'bath_vanity_double'
+  | 'bath_shower_head'
+  | 'bath_shower_swing'
+  | 'bath_shower_sliding'
+  | 'bath_glass_screen'
+  | 'bath_tub_rect'
+  | 'bath_tub_oval';
 
 export type ZLayer = 'rug' | 'chair' | 'furniture' | 'table' | 'decor';
 

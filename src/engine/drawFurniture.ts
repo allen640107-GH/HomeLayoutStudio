@@ -2223,6 +2223,469 @@ export function drawFurnitureLocal(
       ctx.fill();
       break;
     }
+
+    // =========================================================================
+    // 衛浴設備圖塊 (Bathroom & Sanitary Fixtures)
+    // =========================================================================
+    case 'bath_vanity':
+    case 'bath_vanity_double': {
+      const d = h;
+      const stroke = '#5B646C';
+      const isDouble = item.type === 'bath_vanity_double';
+      // Countertop body
+      ctx.fillStyle = col;
+      roundRect(ctx, x, y, w, d, 3);
+      ctx.fill();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Subtle mirror / backsplash ledge at back (y)
+      ctx.fillStyle = shade;
+      ctx.fillRect(x + 2, y + 1, Math.max(2, w - 4), Math.max(2, Math.min(4, d * 0.08)));
+
+      const drawBasin = (cx: number, bw: number, bd: number) => {
+        const rx = Math.max(6, bw / 2);
+        const ry = Math.max(5, bd / 2);
+        const cy = y + d * 0.56;
+        // Ceramic basin rim
+        ctx.fillStyle = '#FFFFFF';
+        roundRect(ctx, cx - rx, cy - ry, rx * 2, ry * 2, Math.min(rx, ry) * 0.45);
+        ctx.fill();
+        ctx.strokeStyle = '#9EA4AA';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        // Inner concave shading
+        const g = ctx.createRadialGradient(cx, cy + ry * 0.15, 1, cx, cy, Math.max(rx, ry));
+        g.addColorStop(0, '#E3E8EC');
+        g.addColorStop(0.65, '#F6F8FA');
+        g.addColorStop(1, '#CFD6DC');
+        ctx.fillStyle = g;
+        roundRect(
+          ctx,
+          cx - rx + 3,
+          cy - ry + 3,
+          Math.max(4, rx * 2 - 6),
+          Math.max(4, ry * 2 - 6),
+          Math.min(rx, ry) * 0.35
+        );
+        ctx.fill();
+        // Chrome drain
+        ctx.fillStyle = '#7F8891';
+        ctx.beginPath();
+        ctx.arc(cx, cy + ry * 0.12, Math.max(1.8, Math.min(3, rx * 0.13)), 0, Math.PI * 2);
+        ctx.fill();
+        // Faucet base + spout
+        ctx.fillStyle = '#8F99A2';
+        ctx.beginPath();
+        ctx.arc(cx, y + Math.max(6, d * 0.17), 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#5F6972';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx, y + Math.max(6, d * 0.17));
+        ctx.lineTo(cx, cy - ry * 0.35);
+        ctx.stroke();
+      };
+
+      if (isDouble) {
+        const bw = Math.min(46, w * 0.36);
+        const bd = Math.min(32, d * 0.64);
+        drawBasin(x + w * 0.27, bw, bd);
+        drawBasin(x + w * 0.73, bw, bd);
+      } else {
+        const bw = Math.min(50, w * 0.64);
+        const bd = Math.min(32, d * 0.64);
+        drawBasin(0, bw, bd);
+      }
+      break;
+    }
+
+    case 'bath_toilet': {
+      const d = h;
+      const stroke = '#5B646C';
+      const tankH = Math.max(10, Math.min(20, d * 0.27));
+      const tankW = Math.max(16, w * 0.94);
+      // Cistern / water tank at back (y)
+      ctx.fillStyle = col;
+      roundRect(ctx, -tankW / 2, y, tankW, tankH, 4);
+      ctx.fill();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      // Dual-flush chrome button
+      ctx.fillStyle = '#B4BDC4';
+      ctx.beginPath();
+      ctx.ellipse(0, y + tankH * 0.45, Math.max(2, tankW * 0.12), Math.max(1.5, tankH * 0.16), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#737D86';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+
+      // Elongated ceramic toilet bowl
+      const bowlTop = y + tankH - 3;
+      const bowlH = Math.max(16, d - tankH + 3);
+      const bowlRx = Math.max(8, w * 0.47);
+      const bowlRy = Math.max(10, bowlH * 0.52);
+      const bowlCy = bowlTop + bowlH * 0.48;
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.ellipse(0, bowlCy, bowlRx, bowlRy, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+
+      // Seat ring inner contour
+      ctx.fillStyle = '#E8EDF0';
+      ctx.beginPath();
+      ctx.ellipse(0, bowlCy + 1.5, Math.max(4, bowlRx * 0.68), Math.max(5, bowlRy * 0.68), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#B8C0C7';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+
+      // Water trap sheen
+      ctx.fillStyle = 'rgba(170, 208, 224, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(0, bowlCy + bowlRy * 0.12, Math.max(2, bowlRx * 0.34), Math.max(2.5, bowlRy * 0.36), 0, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'bath_urinal': {
+      const d = h;
+      const stroke = '#5B646C';
+      // Wall-mounted back plate
+      ctx.fillStyle = shade;
+      roundRect(ctx, x + 2, y, Math.max(6, w - 4), Math.max(4, d * 0.2), 2);
+      ctx.fill();
+      // Sculpted D-shaped porcelain body
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(x + 3, y + 3);
+      ctx.lineTo(x + w - 3, y + 3);
+      ctx.quadraticCurveTo(x + w, y + d * 0.96, 0, y + d);
+      ctx.quadraticCurveTo(x, y + d * 0.96, x + 3, y + 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      // Inner cavity
+      ctx.fillStyle = '#E6ECEF';
+      ctx.beginPath();
+      ctx.ellipse(0, y + d * 0.54, Math.max(4, w * 0.3), Math.max(4, d * 0.3), 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Strainer & chrome flush sensor
+      ctx.fillStyle = '#7E8891';
+      ctx.beginPath();
+      ctx.arc(0, y + d * 0.62, Math.max(1.8, Math.min(3, w * 0.09)), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#9EA8B0';
+      roundRect(ctx, -4, y + 2, 8, 4, 1.5);
+      ctx.fill();
+      break;
+    }
+
+    case 'bath_shower_head': {
+      const d = h;
+      // Wall-mounted mixer bar at back (y)
+      ctx.fillStyle = '#9AA4AD';
+      roundRect(ctx, x + w * 0.16, y + 1, w * 0.68, Math.max(4, d * 0.2), 2);
+      ctx.fill();
+      ctx.strokeStyle = '#535D66';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // Shower arm extending forward
+      ctx.strokeStyle = '#6C7680';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, y + d * 0.2);
+      ctx.lineTo(0, y + d * 0.56);
+      ctx.stroke();
+      // Overhead rain-shower head disc
+      const hr = Math.max(5, Math.min(w * 0.34, d * 0.38));
+      const hcy = y + d * 0.62;
+      ctx.fillStyle = '#E7ECEF';
+      ctx.beginPath();
+      ctx.arc(0, hcy, hr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#4E5861';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+      // Spray nozzle rings
+      ctx.fillStyle = '#6E7A84';
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(Math.cos(ang) * hr * 0.56, hcy + Math.sin(ang) * hr * 0.56, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(0, hcy, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'bath_shower_swing':
+    case 'bath_shower_sliding': {
+      const d = h;
+      const isSwing = item.type === 'bath_shower_swing';
+      // Subtle translucent wet-zone glass tint (floor tiles stay visible!)
+      ctx.fillStyle = 'rgba(204, 232, 242, 0.16)';
+      ctx.fillRect(x, y, w, d);
+
+      // Floor drainage slope diagonals (subtle CAD wet-zone cross)
+      ctx.strokeStyle = 'rgba(110, 134, 146, 0.28)';
+      ctx.lineWidth = 0.9;
+      ctx.setLineDash([4, 4]);
+      const drainX = x + w * 0.5;
+      const drainY = y + d * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(x + 5, y + 5);
+      ctx.lineTo(drainX, drainY);
+      ctx.moveTo(x + w - 5, y + 5);
+      ctx.lineTo(drainX, drainY);
+      ctx.moveTo(x + 5, y + d - 5);
+      ctx.lineTo(drainX, drainY);
+      ctx.moveTo(x + w - 5, y + d - 5);
+      ctx.lineTo(drainX, drainY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Square chrome floor drain
+      ctx.fillStyle = '#B4C0C8';
+      ctx.fillRect(drainX - 4.5, drainY - 4.5, 9, 9);
+      ctx.strokeStyle = '#5C6973';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(drainX - 4.5, drainY - 4.5, 9, 9);
+      ctx.beginPath();
+      ctx.arc(drainX, drainY, 2, 0, Math.PI * 2);
+      ctx.fillStyle = '#5C6973';
+      ctx.fill();
+
+      // Shower head icon on back wall
+      ctx.fillStyle = '#8E99A2';
+      ctx.fillRect(-10, y + 2, 20, 3.5);
+      ctx.beginPath();
+      ctx.arc(0, y + 12, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#E8EEF2';
+      ctx.fill();
+      ctx.strokeStyle = '#4B5761';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      // Perimeter water curb & tempered glass enclosure walls (left, back, right)
+      const frameT = 4.2;
+      ctx.fillStyle = 'rgba(166, 214, 232, 0.58)';
+      ctx.strokeStyle = '#335B6E';
+      ctx.lineWidth = 1.25;
+      // Left & right glass/curb edges
+      ctx.fillRect(x, y, frameT, d);
+      ctx.strokeRect(x, y, frameT, d);
+      ctx.fillRect(x + w - frameT, y, frameT, d);
+      ctx.strokeRect(x + w - frameT, y, frameT, d);
+      // Back wall subtle edge
+      ctx.strokeStyle = 'rgba(72, 92, 104, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + w, y);
+      ctx.stroke();
+
+      // Front glass partition & door (at y + d)
+      if (isSwing) {
+        // Fixed glass panel on left (~42%) + outward-swing glass door on right (~58%)
+        const doorW = Math.max(36, Math.min(68, w * 0.58));
+        const fixedW = Math.max(8, w - doorW);
+        ctx.fillStyle = 'rgba(166, 214, 232, 0.65)';
+        ctx.strokeStyle = '#335B6E';
+        ctx.lineWidth = 1.3;
+        ctx.fillRect(x, y + d - frameT, fixedW, frameT);
+        ctx.strokeRect(x, y + d - frameT, fixedW, frameT);
+
+        // Hinge post
+        const hx = x + fixedW;
+        const hy = y + d - frameT / 2;
+        ctx.fillStyle = '#335B6E';
+        ctx.fillRect(hx - 2.5, y + d - frameT - 1, 5, frameT + 2);
+
+        // Outward-opening 90° dashed arc
+        ctx.strokeStyle = 'rgba(42, 108, 134, 0.72)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(hx, hy, doorW - 2, 0, Math.PI / 2, false);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Open glass door leaf (pointing downward outward)
+        ctx.fillStyle = 'rgba(154, 212, 234, 0.78)';
+        ctx.strokeStyle = '#24586E';
+        ctx.lineWidth = 1.25;
+        ctx.fillRect(hx - 2, hy, 4.2, doorW - 2);
+        ctx.strokeRect(hx - 2, hy, 4.2, doorW - 2);
+      } else {
+        // Sliding glass door enclosure: fixed left glass + single sliding right glass leaf + track & arrow
+        const trackY = y + d - frameT;
+        ctx.strokeStyle = 'rgba(51, 91, 110, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x + frameT, trackY + frameT / 2);
+        ctx.lineTo(x + w - frameT, trackY + frameT / 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const fixedW = w * 0.46;
+        const slideW = w * 0.46;
+        ctx.fillStyle = 'rgba(166, 214, 232, 0.65)';
+        ctx.strokeStyle = '#335B6E';
+        ctx.lineWidth = 1.25;
+        // Fixed glass panel (outer line)
+        ctx.fillRect(x, trackY, fixedW, frameT * 0.85);
+        ctx.strokeRect(x, trackY, fixedW, frameT * 0.85);
+        // Single sliding glass leaf (inner line, slightly ajar)
+        const sx = x + w - frameT - slideW;
+        ctx.fillStyle = 'rgba(136, 204, 230, 0.8)';
+        ctx.fillRect(sx, trackY - 3, slideW, frameT);
+        ctx.strokeRect(sx, trackY - 3, slideW, frameT);
+        // Sliding direction arrow
+        ctx.strokeStyle = '#246D8A';
+        ctx.lineWidth = 1.25;
+        const ay = y + d + 7;
+        const ax1 = x + w * 0.38;
+        const ax2 = x + w * 0.78;
+        ctx.beginPath();
+        ctx.moveTo(ax2, ay);
+        ctx.lineTo(ax1, ay);
+        ctx.moveTo(ax1 + 6, ay - 3);
+        ctx.lineTo(ax1, ay);
+        ctx.lineTo(ax1 + 6, ay + 3);
+        ctx.stroke();
+      }
+      break;
+    }
+
+    case 'bath_glass_screen': {
+      const d = h;
+      // Sleek frameless walk-in tempered glass partition panel
+      const glassT = Math.max(4, Math.min(8, d * 0.55));
+      // Wall U-channel bracket on left end
+      ctx.fillStyle = '#3E474F';
+      ctx.fillRect(x, -glassT / 2 - 1.5, 5, glassT + 3);
+      // Tempered glass panel
+      ctx.fillStyle = 'rgba(162, 214, 234, 0.68)';
+      ctx.strokeStyle = '#2D596E';
+      ctx.lineWidth = 1.3;
+      ctx.fillRect(x + 4, -glassT / 2, Math.max(8, w - 4), glassT);
+      ctx.strokeRect(x + 4, -glassT / 2, Math.max(8, w - 4), glassT);
+      // Center specular highlight line
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 6, 0);
+      ctx.lineTo(x + w - 2, 0);
+      ctx.stroke();
+      break;
+    }
+
+    case 'bath_tub_rect': {
+      const d = h;
+      const stroke = '#5B646C';
+      // Alcove rectangular bathtub
+      ctx.fillStyle = col;
+      roundRect(ctx, x, y, w, d, 5);
+      ctx.fill();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      // Inner sculpted basin
+      const padX = Math.max(6, Math.min(11, w * 0.07));
+      const padY = Math.max(6, Math.min(10, d * 0.12));
+      const iw = Math.max(12, w - padX * 2);
+      const ih = Math.max(12, d - padY * 2);
+      const tg = ctx.createLinearGradient(x + padX, 0, x + w - padX, 0);
+      tg.addColorStop(0, '#E2E9EE');
+      tg.addColorStop(0.25, '#F8FAFB');
+      tg.addColorStop(0.75, '#F5F8FA');
+      tg.addColorStop(1, '#DCE4EA');
+      ctx.fillStyle = tg;
+      roundRect(ctx, x + padX, y + padY, iw, ih, Math.min(iw, ih) * 0.28);
+      ctx.fill();
+      ctx.strokeStyle = '#AEB7BF';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      // Backrest contour on left end
+      ctx.strokeStyle = 'rgba(140, 152, 162, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + padX + iw * 0.18, y + padY + 4);
+      ctx.lineTo(x + padX + iw * 0.18, y + d - padY - 4);
+      ctx.stroke();
+      // Chrome drain & filler spout on right end
+      ctx.fillStyle = '#7E8891';
+      ctx.beginPath();
+      ctx.arc(x + w - padX - Math.max(8, iw * 0.12), 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#5F6972';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x + w - 2, 0);
+      ctx.lineTo(x + w - padX - 4, 0);
+      ctx.stroke();
+      break;
+    }
+
+    case 'bath_tub_oval': {
+      const d = h;
+      const stroke = '#5B646C';
+      // Freestanding egg-shaped oval bathtub
+      const rx = Math.max(12, w * 0.49);
+      const ry = Math.max(10, d * 0.48);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      // Inner porcelain bowl
+      const irx = Math.max(8, rx - 7);
+      const iry = Math.max(6, ry - 7);
+      const og = ctx.createRadialGradient(0, 0, 2, 0, 0, Math.max(irx, iry));
+      og.addColorStop(0, '#FFFFFF');
+      og.addColorStop(0.7, '#F0F4F7');
+      og.addColorStop(1, '#D6DFE5');
+      ctx.fillStyle = og;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, irx, iry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#B2BBC3';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      // Center chrome drain
+      ctx.fillStyle = '#7E8891';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3, 0, Math.PI * 2);
+      ctx.fill();
+      // Floor-mounted chrome filler faucet on top-center rim
+      ctx.fillStyle = '#8F99A2';
+      ctx.beginPath();
+      ctx.arc(0, -ry - 1, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#5F6972';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -ry - 1);
+      ctx.lineTo(0, -iry + 4);
+      ctx.stroke();
+      break;
+    }
   }
 
   ctx.restore();

@@ -1214,8 +1214,10 @@ export function render2DScene(p: Render2DParams) {
     } else {
       // Render crisp silhouette onto offscreen buffer first so ctx.clip() & modern_luxe ctx.filter NEVER suppress cast shadows!
       const pad =
-        item.type === 'dining_set_round' || item.type === 'dining_set_rect'
-          ? 70
+        item.type === 'dining_set_round' ||
+        item.type === 'dining_set_rect' ||
+        item.type === 'bath_shower_swing'
+          ? 76
           : 28;
       const boxW = item.width + pad * 2;
       const boxH = item.depth + pad * 2;
@@ -2338,6 +2340,74 @@ export function renderIsoScene(params: {
         const armD = Math.min(w * 0.38, d * 0.38, 60);
         drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, armD, 0, h, col, sideL, sideR, fx, fy);
         drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2 + armD, armD, d - armD, 0, h, col, sideL, sideR, fx, fy);
+        return;
+      }
+
+      case 'bath_vanity':
+      case 'bath_vanity_double': {
+        // Floating vanity cabinet + crisp white countertop + recessed basin
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, d, 10, 32, '#CFC5B7', '#B2A695', '#968A79', fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2 - 1, -d / 2 - 1, w + 2, d + 2, 32, 36, col, sideL, sideR, fx, fy);
+        if (f.type === 'bath_vanity_double') {
+          drawLocalIsoBox(f.x, f.y, rotRad, -w * 0.38, -d * 0.28, w * 0.28, d * 0.56, 36, 37.5, '#E4EAEE', '#C7D0D6', '#AEB8BF', fx, fy);
+          drawLocalIsoBox(f.x, f.y, rotRad, w * 0.1, -d * 0.28, w * 0.28, d * 0.56, 36, 37.5, '#E4EAEE', '#C7D0D6', '#AEB8BF', fx, fy);
+        } else {
+          drawLocalIsoBox(f.x, f.y, rotRad, -w * 0.3, -d * 0.28, w * 0.6, d * 0.56, 36, 37.5, '#E4EAEE', '#C7D0D6', '#AEB8BF', fx, fy);
+        }
+        return;
+      }
+
+      case 'bath_toilet': {
+        // Back ceramic tank + oval seat bowl
+        const tankH = Math.min(20, d * 0.3);
+        drawLocalIsoBox(f.x, f.y, rotRad, -w * 0.46, -d / 2, w * 0.92, tankH, 0, 34, col, sideL, sideR, fx, fy);
+        drawLocalIsoCylinder(f.x, f.y, rotRad, 0, tankH * 0.45, w * 0.44, (d - tankH) * 0.52, w * 0.46, (d - tankH) * 0.54, 0, 19, '#FFFFFF', '#DCE1E5', 14);
+        return;
+      }
+
+      case 'bath_urinal': {
+        drawLocalIsoCylinder(f.x, f.y, rotRad, 0, 0, w * 0.44, d * 0.45, w * 0.46, d * 0.45, 16, 46, '#FFFFFF', '#D7DDE2', 12);
+        return;
+      }
+
+      case 'bath_shower_head': {
+        drawLocalIsoCylinder(f.x, f.y, rotRad, 0, -d * 0.25, 2.2, 2.2, 2.2, 2.2, 16, 68, '#B8C2CA', '#7F8B94', 8);
+        drawLocalIsoCylinder(f.x, f.y, rotRad, 0, d * 0.12, w * 0.34, d * 0.34, w * 0.34, d * 0.34, 66, 68.5, '#E8EEF2', '#95A1AB', 12);
+        return;
+      }
+
+      case 'bath_shower_swing':
+      case 'bath_shower_sliding': {
+        const glassT = 3.5;
+        // Thin stone curb base
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, d, 0, 3, '#E8EEF2', '#CBD6DD', '#B0BEC7', fx, fy);
+        // Translucent tempered glass walls (left, right, front)
+        ctx.save();
+        ctx.globalAlpha = 0.42;
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, glassT, d, 3, 76, '#D4EEF8', '#9CCCE0', '#7AB4CC', fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, w / 2 - glassT, -d / 2, glassT, d, 3, 76, '#D4EEF8', '#9CCCE0', '#7AB4CC', fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, d / 2 - glassT, w, glassT, 3, 76, '#D4EEF8', '#9CCCE0', '#7AB4CC', fx, fy);
+        ctx.restore();
+        return;
+      }
+
+      case 'bath_glass_screen': {
+        ctx.save();
+        ctx.globalAlpha = 0.48;
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -2, w, 4, 0, 76, '#D4EEF8', '#9CCCE0', '#7AB4CC', fx, fy);
+        ctx.restore();
+        return;
+      }
+
+      case 'bath_tub_rect': {
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, d, 0, 24, col, sideL, sideR, fx, fy);
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2 + 8, -d / 2 + 8, Math.max(10, w - 16), Math.max(10, d - 16), 24, 24.8, '#DDE7EE', '#C4D3DC', '#AEC0CB', fx, fy);
+        return;
+      }
+
+      case 'bath_tub_oval': {
+        drawLocalIsoCylinder(f.x, f.y, rotRad, 0, 0, w * 0.44, d * 0.44, w * 0.49, d * 0.49, 0, 26, '#FFFFFF', '#D5DCE2', 18);
+        drawLocalIsoCylinder(f.x, f.y, rotRad, 0, 0, w * 0.41, d * 0.41, w * 0.41, d * 0.41, 25.6, 26.2, '#DDE7EE', '#C4D3DC', 18);
         return;
       }
 
