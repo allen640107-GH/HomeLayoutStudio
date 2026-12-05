@@ -306,6 +306,9 @@ export default function App() {
     | { kind: 'text'; data: TextAnnotation }
     | { kind: 'wall'; data: ArchWall }
     | { kind: 'patch'; data: CustomFloorPatch }
+    | { kind: 'door'; data: ArchDoor }
+    | { kind: 'window'; data: ArchWindow }
+    | { kind: 'dim'; data: DimensionLineItem }
     | null
   >(null);
   const pasteCountRef = useRef<number>(0);
@@ -1255,8 +1258,36 @@ export default function App() {
       });
       pasteCountRef.current = 0;
       showToast(`已複製地坪圖塊「${cp.label}」，按 Ctrl+V 或點貼上即可放置`);
+      return;
     }
-  }, [selectedId, furniture, curvedCabinets, textAnnotations, unit.walls, customPatches, showToast]);
+    const dr = doors.find((d, idx) => (d.id || `door-${idx}`) === selectedId);
+    if (dr) {
+      setClipboard({ kind: 'door', data: { ...dr } });
+      pasteCountRef.current = 0;
+      const dtLabel =
+        dr.doorType === 'sliding'
+          ? '滑門'
+          : dr.doorType === 'double_swing'
+            ? '雙開門'
+            : '單開門';
+      showToast(`已複製 ${Math.round(dr.w)}cm ${dtLabel}，按 Ctrl+V 或點貼上即可放置`);
+      return;
+    }
+    const win = unit.windows.find((x) => x.id === selectedId);
+    if (win) {
+      setClipboard({ kind: 'window', data: { ...win } });
+      pasteCountRef.current = 0;
+      const winLen = Math.round(win.horiz ? Math.abs(win.x2 - win.x1) : Math.abs(win.y2 - win.y1));
+      showToast(`已複製 ${winLen}cm 窗戶，按 Ctrl+V 或點貼上即可放置`);
+      return;
+    }
+    const dm = dimLines.find((x) => x.id === selectedId);
+    if (dm) {
+      setClipboard({ kind: 'dim', data: { ...dm } });
+      pasteCountRef.current = 0;
+      showToast('已複製尺寸標註線，按 Ctrl+V 或點貼上即可放置');
+    }
+  }, [selectedId, furniture, curvedCabinets, textAnnotations, unit.walls, unit.windows, customPatches, doors, dimLines, showToast]);
 
   const handlePasteClipboard = useCallback(() => {
     if (!clipboard) return;
@@ -1327,6 +1358,49 @@ export default function App() {
       setCustomPatches((prev) => [...prev, copy]);
       setSelectedId(copy.id);
       showToast(`已貼上地坪圖塊「${copy.label}」`);
+    } else if (clipboard.kind === 'door') {
+      const d = clipboard.data;
+      const copy: ArchDoor = {
+        ...d,
+        id: uid('door'),
+        hx: Math.round(d.hx + offset),
+        hy: Math.round(d.hy + offset),
+        jamb1: Math.round(d.jamb1 + offset),
+        jamb2: Math.round(d.jamb2 + offset),
+        jambPos: Math.round(d.jambPos + offset),
+      };
+      setDoors((prev) => [...prev, copy]);
+      setSelectedId(copy.id!);
+      showToast(`已貼上 ${Math.round(copy.w)}cm 門扇`);
+    } else if (clipboard.kind === 'window') {
+      const w = clipboard.data;
+      const copy: ArchWindow = {
+        ...w,
+        id: uid('win'),
+        x1: Math.round(w.x1 + offset),
+        y1: Math.round(w.y1 + offset),
+        x2: Math.round(w.x2 + offset),
+        y2: Math.round(w.y2 + offset),
+      };
+      updateCurrentUnit((u) => ({
+        ...u,
+        windows: [...u.windows, copy],
+      }));
+      setSelectedId(copy.id!);
+      showToast('已貼上窗戶');
+    } else if (clipboard.kind === 'dim') {
+      const dm = clipboard.data;
+      const copy: DimensionLineItem = {
+        ...dm,
+        id: uid('dim'),
+        x1: Math.round(dm.x1 + offset),
+        y1: Math.round(dm.y1 + offset),
+        x2: Math.round(dm.x2 + offset),
+        y2: Math.round(dm.y2 + offset),
+      };
+      setDimLines((prev) => [...prev, copy]);
+      setSelectedId(copy.id);
+      showToast('已貼上尺寸標註線');
     }
   }, [clipboard, pushHistory, updateCurrentUnit, showToast]);
 
@@ -5856,6 +5930,24 @@ export default function App() {
                 ))}
               </div>
               <button
+                onClick={handleCopySelected}
+                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F3EDE3] hover:bg-[#E7DAC6] text-[#3F362E] font-bold cursor-pointer"
+                title="複製此門扇 (Ctrl+C)"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                複製
+              </button>
+              {clipboard && (
+                <button
+                  onClick={handlePasteClipboard}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#EBF3F7] hover:bg-[#D7E8F0] text-[#246D8A] font-bold cursor-pointer"
+                  title="貼上已複製物件 (Ctrl+V)"
+                >
+                  <Clipboard className="w-3.5 h-3.5" />
+                  貼上
+                </button>
+              )}
+              <button
                 onClick={deleteSelected}
                 className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
                 title="刪除此門扇"
@@ -6149,6 +6241,24 @@ export default function App() {
                   ))}
                 </div>
                 <button
+                  onClick={handleCopySelected}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F3EDE3] hover:bg-[#E7DAC6] text-[#3F362E] font-bold cursor-pointer"
+                  title="複製此窗戶 (Ctrl+C)"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  複製
+                </button>
+                {clipboard && (
+                  <button
+                    onClick={handlePasteClipboard}
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#EBF3F7] hover:bg-[#D7E8F0] text-[#246D8A] font-bold cursor-pointer"
+                    title="貼上已複製物件 (Ctrl+V)"
+                  >
+                    <Clipboard className="w-3.5 h-3.5" />
+                    貼上
+                  </button>
+                )}
+                <button
                   onClick={deleteSelected}
                   className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 font-bold cursor-pointer"
                 >
@@ -6198,6 +6308,24 @@ export default function App() {
                   className="w-20 accent-[#246D8A]"
                 />
               </label>
+              <button
+                onClick={handleCopySelected}
+                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F3EDE3] hover:bg-[#E7DAC6] text-[#3F362E] font-bold cursor-pointer"
+                title="複製此尺寸線 (Ctrl+C)"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                複製
+              </button>
+              {clipboard && (
+                <button
+                  onClick={handlePasteClipboard}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#EBF3F7] hover:bg-[#D7E8F0] text-[#246D8A] font-bold cursor-pointer"
+                  title="貼上已複製物件 (Ctrl+V)"
+                >
+                  <Clipboard className="w-3.5 h-3.5" />
+                  貼上
+                </button>
+              )}
               <button
                 onClick={deleteSelected}
                 className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
