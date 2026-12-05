@@ -298,7 +298,15 @@ export default function App() {
   const projectFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const dragRef = useRef<{
-    kind: 'pan' | 'furniture' | 'text' | 'dim_end1' | 'dim_end2';
+    kind:
+      | 'pan'
+      | 'furniture'
+      | 'text'
+      | 'dim_end1'
+      | 'dim_end2'
+      | 'wall'
+      | 'wall_start'
+      | 'wall_end';
     itemId?: string;
     startScreenX: number;
     startScreenY: number;
@@ -306,6 +314,8 @@ export default function App() {
     origPanY: number;
     origItemX: number;
     origItemY: number;
+    origW?: number;
+    origH?: number;
     moved: boolean;
   } | null>(null);
 
@@ -1481,9 +1491,12 @@ export default function App() {
     pushHistory();
     updateCurrentUnit((u) => ({
       ...u,
-      walls: [...u.walls, ...detected],
+      walls: [
+        ...u.walls.filter((w) => !w.id?.startsWith('ink-wall-')),
+        ...detected,
+      ],
     }));
-    showToast(`已自動偵測 ${detected.length} 道實牆！現在支援貼牆吸附、鎖點與 2.5D 立體牆`);
+    showToast(`已精準偵測 ${detected.length} 道實牆並貼合底圖！點選牆線可拖曳或拉端點微調`);
   };
 
   const applyCalibration = (realCm: number) => {
@@ -1494,24 +1507,58 @@ export default function App() {
     const ratio = realCm / distCmCurrent; // target / current
 
     if (customInk) {
+      const prevOffsetX = customInk.offsetX;
+      const prevOffsetY = customInk.offsetY;
       const nextPxPerCm = customInk.pxPerCm / ratio;
       const iwCm = customInk.naturalWidth / nextPxPerCm;
       const ihCm = customInk.naturalHeight / nextPxPerCm;
       const nextW = Math.max(900, Math.round(iwCm + 140));
       const nextH = Math.max(700, Math.round(ihCm + 140));
+      const nextOffsetX = (nextW - iwCm) / 2;
+      const nextOffsetY = (nextH - ihCm) / 2;
+      const mapInkX = (vx: number) =>
+        Math.round(((vx - prevOffsetX) * ratio + nextOffsetX) * 2) / 2;
+      const mapInkY = (vy: number) =>
+        Math.round(((vy - prevOffsetY) * ratio + nextOffsetY) * 2) / 2;
+
       updateCurrentUnit((u) => ({
         ...u,
         W: nextW,
         H: nextH,
         interior: { x: 40, y: 40, w: nextW - 80, h: nextH - 80 },
+        walls: u.walls.map((w) => ({
+          ...w,
+          x: mapInkX(w.x),
+          y: mapInkY(w.y),
+          w: Math.max(6, Math.round(w.w * ratio * 2) / 2),
+          h: Math.max(6, Math.round(w.h * ratio * 2) / 2),
+        })),
+        windows: u.windows.map((win) => ({
+          ...win,
+          x1: mapInkX(win.x1),
+          y1: mapInkY(win.y1),
+          x2: mapInkX(win.x2),
+          y2: mapInkY(win.y2),
+        })),
       }));
+      setDoors((prev) =>
+        prev.map((d) => ({
+          ...d,
+          hx: Math.round(mapInkX(d.hx)),
+          hy: Math.round(mapInkY(d.hy)),
+          w: Math.max(50, Math.round(d.w * ratio)),
+          jamb1: d.jambAxis === 'x' ? Math.round(mapInkX(d.jamb1)) : Math.round(mapInkY(d.jamb1)),
+          jamb2: d.jambAxis === 'x' ? Math.round(mapInkX(d.jamb2)) : Math.round(mapInkY(d.jamb2)),
+          jambPos: d.jambAxis === 'x' ? Math.round(mapInkY(d.jambPos)) : Math.round(mapInkX(d.jambPos)),
+        }))
+      );
       setCustomInk((prev) =>
         prev
           ? {
               ...prev,
               pxPerCm: nextPxPerCm,
-              offsetX: (nextW - iwCm) / 2,
-              offsetY: (nextH - ihCm) / 2,
+              offsetX: nextOffsetX,
+              offsetY: nextOffsetY,
             }
           : prev
       );
@@ -2047,6 +2094,52 @@ export default function App() {
       }
     }
 
+    // 8b. Check Selected Wall Endpoint Grips FIRST (stretch / shorten wall onto ink!)
+    if (selectedId) {
+      const selWall = unit.walls.find((w) => w.id && w.id === selectedId);
+      if (selWall) {
+        const horiz = selWall.w >= selWall.h;
+        const pStart = horiz
+          ? { x: selWall.x, y: selWall.y + selWall.h / 2 }
+          : { x: selWall.x + selWall.w / 2, y: selWall.y };
+        const pEnd = horiz
+          ? { x: selWall.x + selWall.w, y: selWall.y + selWall.h / 2 }
+          : { x: selWall.x + selWall.w / 2, y: selWall.y + selWall.h };
+        if (Math.hypot(rawPt.x - pStart.x, rawPt.y - pStart.y) <= 15) {
+          dragRef.current = {
+            kind: 'wall_start',
+            itemId: selWall.id,
+            startScreenX: e.clientX,
+            startScreenY: e.clientY,
+            origPanX: pan.x,
+            origPanY: pan.y,
+            origItemX: selWall.x,
+            origItemY: selWall.y,
+            origW: selWall.w,
+            origH: selWall.h,
+            moved: false,
+          };
+          return;
+        }
+        if (Math.hypot(rawPt.x - pEnd.x, rawPt.y - pEnd.y) <= 15) {
+          dragRef.current = {
+            kind: 'wall_end',
+            itemId: selWall.id,
+            startScreenX: e.clientX,
+            startScreenY: e.clientY,
+            origPanX: pan.x,
+            origPanY: pan.y,
+            origItemX: selWall.x,
+            origItemY: selWall.y,
+            origW: selWall.w,
+            origH: selWall.h,
+            moved: false,
+          };
+          return;
+        }
+      }
+    }
+
     // 9. Select & Move
     const hit = hitTestWorld(rawPt);
     if (hit && hit.kind === 'text') {
@@ -2090,7 +2183,28 @@ export default function App() {
       }
     }
 
-    if (hit && (hit.kind === 'wall' || hit.kind === 'window')) {
+    if (hit && hit.kind === 'wall') {
+      const targetWall = unit.walls.find((w) => w.id === hit.id);
+      setSelectedId(hit.id);
+      if (targetWall) {
+        dragRef.current = {
+          kind: 'wall',
+          itemId: hit.id,
+          startScreenX: e.clientX,
+          startScreenY: e.clientY,
+          origPanX: pan.x,
+          origPanY: pan.y,
+          origItemX: targetWall.x,
+          origItemY: targetWall.y,
+          origW: targetWall.w,
+          origH: targetWall.h,
+          moved: false,
+        };
+      }
+      return;
+    }
+
+    if (hit && hit.kind === 'window') {
       setSelectedId(hit.id);
       return;
     }
@@ -2246,6 +2360,49 @@ export default function App() {
               };
         })
       );
+      return;
+    }
+
+    if (
+      (dr.kind === 'wall' || dr.kind === 'wall_start' || dr.kind === 'wall_end') &&
+      dr.itemId
+    ) {
+      if (!dr.moved && Math.hypot(dxScreen, dyScreen) > 2) {
+        dr.moved = true;
+        pushHistory();
+      }
+      const dxW = Math.round((dxScreen / scale) * 2) / 2;
+      const dyW = Math.round((dyScreen / scale) * 2) / 2;
+      const ow = dr.origW ?? 15;
+      const oh = dr.origH ?? 15;
+      const horiz = ow >= oh;
+
+      updateCurrentUnit((u) => ({
+        ...u,
+        walls: u.walls.map((w) => {
+          if (w.id !== dr.itemId) return w;
+          if (dr.kind === 'wall') {
+            return {
+              ...w,
+              x: dr.origItemX + dxW,
+              y: dr.origItemY + dyW,
+            };
+          }
+          if (dr.kind === 'wall_start') {
+            if (horiz) {
+              const newX = Math.min(dr.origItemX + ow - 15, dr.origItemX + dxW);
+              return { ...w, x: newX, w: Math.max(15, dr.origItemX + ow - newX) };
+            }
+            const newY = Math.min(dr.origItemY + oh - 15, dr.origItemY + dyW);
+            return { ...w, y: newY, h: Math.max(15, dr.origItemY + oh - newY) };
+          }
+          // wall_end
+          if (horiz) {
+            return { ...w, w: Math.max(15, ow + dxW) };
+          }
+          return { ...w, h: Math.max(15, oh + dyW) };
+        }),
+      }));
       return;
     }
 
@@ -2599,6 +2756,17 @@ export default function App() {
         (d.id || `door-${i}`) === selectedId ? updater(d) : d
       )
     );
+  };
+
+  const updateSelectedWall = (patch: Partial<ArchWall>) => {
+    if (!selectedWall?.id) return;
+    setIsDirty(true);
+    updateCurrentUnit((u) => ({
+      ...u,
+      walls: u.walls.map((w) =>
+        w.id === selectedWall.id ? { ...w, ...patch } : w
+      ),
+    }));
   };
 
   const deleteSelected = () => {
@@ -4337,13 +4505,79 @@ export default function App() {
             </div>
           )}
 
-          {/* BOTTOM-CENTER FLOATING PROPERTY PANEL: SELECTED CUSTOM WALL / WINDOW */}
-          {(selectedWall || selectedWindow) && viewMode !== 'iso' && (
+          {/* BOTTOM-CENTER FLOATING PROPERTY PANEL: SELECTED CUSTOM WALL (Move / Resize / Nudge!) / WINDOW */}
+          {selectedWall && viewMode !== 'iso' && (() => {
+            const horiz = selectedWall.w >= selectedWall.h;
+            const lenCm = Math.round(horiz ? selectedWall.w : selectedWall.h);
+            const thickCm = Math.round(horiz ? selectedWall.h : selectedWall.w);
+            return (
+              <div className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-white/96 backdrop-blur-md border border-[#D8CEBE] rounded-2xl shadow-xl px-3.5 py-2 flex flex-wrap items-center justify-center gap-2 text-xs max-w-[95%] z-20">
+                <span className="font-bold text-[#2A241F]">建築實牆微調</span>
+                <label className="flex items-center gap-1 text-[#5B5045]">
+                  長
+                  <FreeNumberInput
+                    value={lenCm}
+                    min={15}
+                    max={2500}
+                    onCommit={(val) =>
+                      updateSelectedWall(horiz ? { w: Math.max(15, val) } : { h: Math.max(15, val) })
+                    }
+                    className="w-14 px-1.5 py-0.5 rounded-lg border border-[#D8CEBE] font-mono text-center bg-[#FAF8F4]"
+                  />
+                </label>
+                <label className="flex items-center gap-1 text-[#5B5045]">
+                  厚
+                  <FreeNumberInput
+                    value={thickCm}
+                    min={5}
+                    max={60}
+                    onCommit={(val) =>
+                      updateSelectedWall(horiz ? { h: Math.max(5, val) } : { w: Math.max(5, val) })
+                    }
+                    className="w-12 px-1.5 py-0.5 rounded-lg border border-[#D8CEBE] font-mono text-center bg-[#FAF8F4]"
+                  />
+                </label>
+                <div className="flex items-center gap-0.5 bg-[#EFEAE0] p-0.5 rounded-xl border border-[#DFD6C7]" title="每次精準微調 1 cm（也可直接拖曳牆身或兩端圓點）">
+                  <button
+                    onClick={() => updateSelectedWall({ x: selectedWall.x - 1 })}
+                    className="w-6 h-6 rounded-lg bg-white hover:bg-[#FAF7F2] font-bold cursor-pointer"
+                  >
+                    ←
+                  </button>
+                  <button
+                    onClick={() => updateSelectedWall({ y: selectedWall.y - 1 })}
+                    className="w-6 h-6 rounded-lg bg-white hover:bg-[#FAF7F2] font-bold cursor-pointer"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    onClick={() => updateSelectedWall({ y: selectedWall.y + 1 })}
+                    className="w-6 h-6 rounded-lg bg-white hover:bg-[#FAF7F2] font-bold cursor-pointer"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    onClick={() => updateSelectedWall({ x: selectedWall.x + 1 })}
+                    className="w-6 h-6 rounded-lg bg-white hover:bg-[#FAF7F2] font-bold cursor-pointer"
+                  >
+                    →
+                  </button>
+                </div>
+                <button
+                  onClick={deleteSelected}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 font-bold cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  刪除
+                </button>
+              </div>
+            );
+          })()}
+
+          {selectedWindow && viewMode !== 'iso' && (
             <div className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-white/96 backdrop-blur-md border border-[#D8CEBE] rounded-2xl shadow-xl px-4 py-2 flex items-center gap-3 text-xs z-20">
               <span className="font-bold text-[#2A241F]">
-                {selectedWall
-                  ? `建築實牆 (${Math.max(selectedWall.w, selectedWall.h)} × 厚 ${Math.min(selectedWall.w, selectedWall.h)} cm)`
-                  : `標準窗戶 (${Math.round(Math.hypot(selectedWindow!.x2 - selectedWindow!.x1, selectedWindow!.y2 - selectedWindow!.y1))} cm)`}
+                標準窗戶 ({Math.round(Math.hypot(selectedWindow.x2 - selectedWindow.x1, selectedWindow.y2 - selectedWindow.y1))} cm)
               </span>
               <button
                 onClick={deleteSelected}

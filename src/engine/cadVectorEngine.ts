@@ -759,7 +759,10 @@ export function buildArchFromVectors(
 }
 
 /**
- * 點陣黑白墨線圖一鍵自動偵測牆體（掃描水平／垂直連續暗色實心牆帶 → 轉為 ArchWall[]）
+ * 點陣黑白墨線圖高精度牆體辨識（零偏移精準投影）：
+ * 1. 使用高解析等比例網格（exact scaleX = iwCm / gw, scaleY = ihCm / gh）徹底消除累計偏移
+ * 2. 支援「實心黑牆」偵測（抗 JPEG 雜訊微小斷點）＋「空心雙線牆」平行線配對備援
+ * 3. 自動合併共線碎段並精準貼合原底圖牆線位置
  */
 export async function detectWallsFromRasterInk(
   transparentInkDataUrl: string,
@@ -770,30 +773,48 @@ export async function detectWallsFromRasterInk(
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
-      // Downsample to ~1 px per 2cm for fast, clean morphological wall-band detection
       const iwCm = img.naturalWidth / pxPerCm;
       const ihCm = img.naturalHeight / pxPerCm;
-      const cellCm = 3; // 3cm grid
-      const gw = Math.max(20, Math.min(500, Math.round(iwCm / cellCm)));
-      const gh = Math.max(20, Math.min(500, Math.round(ihCm / cellCm)));
+      if (iwCm < 20 || ihCm < 20) {
+        resolve([]);
+        return;
+      }
+
+      // High-precision grid (~1.2cm per cell, up to 900px) with EXACT proportional scaleX/scaleY
+      const maxDim = Math.min(900, Math.max(img.naturalWidth, img.naturalHeight));
+      const aspect = img.naturalWidth / img.naturalHeight;
+      const gw = aspect >= 1 ? maxDim : Math.max(40, Math.round(maxDim * aspect));
+      const gh = aspect >= 1 ? Math.max(40, Math.round(maxDim / aspect)) : maxDim;
+      const scaleX = iwCm / gw;
+      const scaleY = ihCm / gh;
 
       const off = document.createElement('canvas');
       off.width = gw;
       off.height = gh;
       const ctx = off.getContext('2d')!;
+      ctx.imageSmoothingEnabled = true;
       ctx.drawImage(img, 0, 0, gw, gh);
       const data = ctx.getImageData(0, 0, gw, gh).data;
 
-      const isInk = (gx: number, gy: number) => {
-        if (gx < 0 || gy < 0 || gx >= gw || gy >= gh) return false;
-        const idx = (gy * gw + gx) * 4;
-        return data[idx + 3] > 95; // opaque dark ink pixel
-      };
+      // Binary ink mask (alpha > 110 ignores faint JPEG halos & anti-aliased noise)
+      const mask = new Uint8Array(gw * gh);
+      for (let i = 0; i < gw * gh; i++) {
+        if (data[i * 4 + 3] > 110) mask[i] = 1;
+      }
 
-      const walls: ArchWall[] = [];
-      const minRunCells = Math.max(8, Math.round(35 / cellCm)); // >= 35cm wall segment
+      const isInk = (gx: number, gy: number) =>
+        gx >= 0 && gy >= 0 && gx < gw && gy < gh && mask[gy * gw + gx] === 1;
 
-      // Horizontal wall runs
+      const solidWalls: ArchWall[] = [];
+      const minLenCm = 28;
+      const minSolidThickCm = 5.5;
+      const maxWallThickCm = 32;
+      const minRunX = Math.max(6, Math.round(minLenCm / scaleX));
+      const minRunY = Math.max(6, Math.round(minLenCm / scaleY));
+      const maxThickCellsY = Math.max(3, Math.ceil(maxWallThickCm / scaleY));
+      const maxThickCellsX = Math.max(3, Math.ceil(maxWallThickCm / scaleX));
+
+      // --- PASS 1: Solid Filled Walls (Horizontal) ---
       const visitedH = new Uint8Array(gw * gh);
       for (let gy = 0; gy < gh; gy++) {
         let gx = 0;
@@ -802,29 +823,38 @@ export async function detectWallsFromRasterInk(
             gx++;
             continue;
           }
+          // Allow bridging tiny 1px noise gap inside a dark wall run
           let endX = gx;
-          while (endX < gw && isInk(endX, gy)) endX++;
+          while (endX < gw) {
+            if (isInk(endX, gy)) {
+              endX++;
+            } else if (endX + 1 < gw && isInk(endX + 1, gy)) {
+              endX += 2;
+            } else {
+              break;
+            }
+          }
           const runW = endX - gx;
-          if (runW >= minRunCells) {
-            // Expand thickness downward while >= 65% of row is ink
+          if (runW >= minRunX) {
             let endY = gy + 1;
-            while (endY < gh && endY - gy < Math.round(28 / cellCm)) {
+            while (endY < gh && endY - gy < maxThickCellsY) {
               let inkCnt = 0;
               for (let x = gx; x < endX; x++) if (isInk(x, endY)) inkCnt++;
-              if (inkCnt / runW >= 0.62) endY++;
+              if (inkCnt / runW >= 0.68) endY++;
               else break;
             }
-            const thickCm = (endY - gy) * cellCm;
-            if (thickCm >= 6 && thickCm <= 30) {
+            const thickCm = (endY - gy) * scaleY;
+            const lenCm = runW * scaleX;
+            if (thickCm >= minSolidThickCm && thickCm <= maxWallThickCm && lenCm >= minLenCm) {
               for (let y = gy; y < endY; y++) {
                 for (let x = gx; x < endX; x++) visitedH[y * gw + x] = 1;
               }
-              walls.push({
-                id: `ink-w-h-${walls.length + 1}`,
-                x: Math.round(offsetX + gx * cellCm),
-                y: Math.round(offsetY + gy * cellCm),
-                w: Math.round(runW * cellCm),
-                h: Math.max(10, Math.round(thickCm)),
+              solidWalls.push({
+                id: `ink-w-h-${solidWalls.length + 1}`,
+                x: Math.round((offsetX + gx * scaleX) * 2) / 2,
+                y: Math.round((offsetY + gy * scaleY) * 2) / 2,
+                w: Math.round(lenCm * 2) / 2,
+                h: Math.round(thickCm * 2) / 2,
                 h3d: 96,
               });
             }
@@ -833,7 +863,7 @@ export async function detectWallsFromRasterInk(
         }
       }
 
-      // Vertical wall runs
+      // --- PASS 1: Solid Filled Walls (Vertical) ---
       const visitedV = new Uint8Array(gw * gh);
       for (let gx = 0; gx < gw; gx++) {
         let gy = 0;
@@ -843,27 +873,36 @@ export async function detectWallsFromRasterInk(
             continue;
           }
           let endY = gy;
-          while (endY < gh && isInk(gx, endY)) endY++;
+          while (endY < gh) {
+            if (isInk(gx, endY)) {
+              endY++;
+            } else if (endY + 1 < gh && isInk(gx, endY + 1)) {
+              endY += 2;
+            } else {
+              break;
+            }
+          }
           const runH = endY - gy;
-          if (runH >= minRunCells) {
+          if (runH >= minRunY) {
             let endX = gx + 1;
-            while (endX < gw && endX - gx < Math.round(28 / cellCm)) {
+            while (endX < gw && endX - gx < maxThickCellsX) {
               let inkCnt = 0;
               for (let y = gy; y < endY; y++) if (isInk(endX, y)) inkCnt++;
-              if (inkCnt / runH >= 0.62) endX++;
+              if (inkCnt / runH >= 0.68) endX++;
               else break;
             }
-            const thickCm = (endX - gx) * cellCm;
-            if (thickCm >= 6 && thickCm <= 30) {
+            const thickCm = (endX - gx) * scaleX;
+            const lenCm = runH * scaleY;
+            if (thickCm >= minSolidThickCm && thickCm <= maxWallThickCm && lenCm >= minLenCm) {
               for (let y = gy; y < endY; y++) {
                 for (let x = gx; x < endX; x++) visitedV[y * gw + x] = 1;
               }
-              walls.push({
-                id: `ink-w-v-${walls.length + 1}`,
-                x: Math.round(offsetX + gx * cellCm),
-                y: Math.round(offsetY + gy * cellCm),
-                w: Math.max(10, Math.round(thickCm)),
-                h: Math.round(runH * cellCm),
+              solidWalls.push({
+                id: `ink-w-v-${solidWalls.length + 1}`,
+                x: Math.round((offsetX + gx * scaleX) * 2) / 2,
+                y: Math.round((offsetY + gy * scaleY) * 2) / 2,
+                w: Math.round(thickCm * 2) / 2,
+                h: Math.round(lenCm * 2) / 2,
                 h3d: 96,
               });
             }
@@ -872,7 +911,125 @@ export async function detectWallsFromRasterInk(
         }
       }
 
-      resolve(walls.slice(0, 120));
+      // --- PASS 2 (Fallback for hollow double-line floorplans): Pair parallel thin lines ---
+      if (solidWalls.length < 4) {
+        interface ThinRun {
+          pos: number;
+          a: number;
+          b: number;
+        }
+        const hThin: ThinRun[] = [];
+        const vThin: ThinRun[] = [];
+
+        for (let gy = 0; gy < gh; gy++) {
+          let gx = 0;
+          while (gx < gw) {
+            if (!isInk(gx, gy)) {
+              gx++;
+              continue;
+            }
+            let endX = gx;
+            while (endX < gw && (isInk(endX, gy) || (endX + 1 < gw && isInk(endX + 1, gy)))) {
+              endX++;
+            }
+            const lenCm = (endX - gx) * scaleX;
+            if (lenCm >= 35) {
+              hThin.push({
+                pos: offsetY + gy * scaleY,
+                a: offsetX + gx * scaleX,
+                b: offsetX + endX * scaleX,
+              });
+            }
+            gx = endX + 1;
+          }
+        }
+        for (let gx = 0; gx < gw; gx++) {
+          let gy = 0;
+          while (gy < gh) {
+            if (!isInk(gx, gy)) {
+              gy++;
+              continue;
+            }
+            let endY = gy;
+            while (endY < gh && (isInk(gx, endY) || (endY + 1 < gh && isInk(gx, endY + 1)))) {
+              endY++;
+            }
+            const lenCm = (endY - gy) * scaleY;
+            if (lenCm >= 35) {
+              vThin.push({
+                pos: offsetX + gx * scaleX,
+                a: offsetY + gy * scaleY,
+                b: offsetY + endY * scaleY,
+              });
+            }
+            gy = endY + 1;
+          }
+        }
+
+        const pairThin = (runs: ThinRun[], horiz: boolean) => {
+          runs.sort((p, q) => p.pos - q.pos);
+          for (let i = 0; i < runs.length; i++) {
+            for (let j = i + 1; j < runs.length; j++) {
+              const gap = runs[j].pos - runs[i].pos;
+              if (gap < 8) continue;
+              if (gap > 28) break;
+              const o1 = Math.max(runs[i].a, runs[j].a);
+              const o2 = Math.min(runs[i].b, runs[j].b);
+              if (o2 - o1 >= 35) {
+                solidWalls.push({
+                  id: `ink-hollow-${solidWalls.length + 1}`,
+                  x: Math.round((horiz ? o1 : runs[i].pos) * 2) / 2,
+                  y: Math.round((horiz ? runs[i].pos : o1) * 2) / 2,
+                  w: Math.round((horiz ? o2 - o1 : gap) * 2) / 2,
+                  h: Math.round((horiz ? gap : o2 - o1) * 2) / 2,
+                  h3d: 96,
+                });
+                break;
+              }
+            }
+          }
+        };
+        pairThin(hThin, true);
+        pairThin(vThin, false);
+      }
+
+      // --- PASS 3: Deduplicate & Merge Collinear Adjacent Wall Fragments ---
+      const merged: ArchWall[] = [];
+      for (const w of solidWalls) {
+        const horiz = w.w >= w.h;
+        const existing = merged.find((m) => {
+          const mHoriz = m.w >= m.h;
+          if (horiz !== mHoriz) return false;
+          if (horiz) {
+            return (
+              Math.abs(m.y - w.y) <= 4 &&
+              Math.abs(m.h - w.h) <= 5 &&
+              w.x <= m.x + m.w + 6 &&
+              w.x + w.w >= m.x - 6
+            );
+          }
+          return (
+            Math.abs(m.x - w.x) <= 4 &&
+            Math.abs(m.w - w.w) <= 5 &&
+            w.y <= m.y + m.h + 6 &&
+            w.y + w.h >= m.y - 6
+          );
+        });
+        if (existing) {
+          const nx1 = Math.min(existing.x, w.x);
+          const ny1 = Math.min(existing.y, w.y);
+          const nx2 = Math.max(existing.x + existing.w, w.x + w.w);
+          const ny2 = Math.max(existing.y + existing.h, w.y + w.h);
+          existing.x = nx1;
+          existing.y = ny1;
+          existing.w = nx2 - nx1;
+          existing.h = ny2 - ny1;
+        } else {
+          merged.push({ ...w, id: `ink-wall-${merged.length + 1}` });
+        }
+      }
+
+      resolve(merged.slice(0, 140));
     };
     img.onerror = () => resolve([]);
     img.src = transparentInkDataUrl;

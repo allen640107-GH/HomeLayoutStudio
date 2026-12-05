@@ -928,6 +928,27 @@ export function render2DScene(p: Render2DParams) {
       ctx.lineWidth = 2.2;
       ctx.setLineDash([5, 3]);
       ctx.strokeRect(w.x - 3, w.y - 3, w.w + 6, w.h + 6);
+      ctx.setLineDash([]);
+      // Draggable endpoint handles to stretch/shorten wall right onto underlay ink!
+      const horiz = w.w >= w.h;
+      const pts = horiz
+        ? [
+            { x: w.x, y: w.y + w.h / 2 },
+            { x: w.x + w.w, y: w.y + w.h / 2 },
+          ]
+        : [
+            { x: w.x + w.w / 2, y: w.y },
+            { x: w.x + w.w / 2, y: w.y + w.h },
+          ];
+      pts.forEach((pt) => {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = '#1E82A0';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
       ctx.restore();
     }
   });
