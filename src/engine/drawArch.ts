@@ -139,6 +139,101 @@ export function drawBevelWall(
   ctx.restore();
 }
 
+/**
+ * 輸出／全局預覽專用「無縫一體化牆體渲染」：
+ * 採多通道聯集繪製（1. 統一外投影 → 2. 統一外框輪廓 → 3. 統一實心牆體填滿 → 4. 統一內層質感），
+ * 徹底消除 L/T 字牆線相接處的塊狀接縫與重疊陰影，呈現建築簡報級一體成型牆體！
+ */
+function drawSeamlessWallsUnion(
+  ctx: CanvasRenderingContext2D,
+  walls: { x: number; y: number; w: number; h: number }[],
+  style: RenderStyle,
+  showShadows: boolean
+) {
+  if (walls.length === 0) return;
+
+  // Compute tight bounding box for offscreen union compositing so drop shadow is cast ONLY from outer union silhouette
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const w of walls) {
+    if (w.x < minX) minX = w.x;
+    if (w.y < minY) minY = w.y;
+    if (w.x + w.w > maxX) maxX = w.x + w.w;
+    if (w.y + w.h > maxY) maxY = w.y + w.h;
+  }
+
+  const m = ctx.getTransform();
+  const sx = Math.hypot(m.a, m.b) || 1;
+  const res = Math.max(1.5, Math.min(3, sx));
+  const pad = 10;
+  const boxW = maxX - minX + pad * 2;
+  const boxH = maxY - minY + pad * 2;
+  const offW = Math.max(16, Math.ceil(boxW * res));
+  const offH = Math.max(16, Math.ceil(boxH * res));
+
+  const off = document.createElement('canvas');
+  off.width = offW;
+  off.height = offH;
+  const og = off.getContext('2d')!;
+  og.scale(res, res);
+  og.translate(-minX + pad, -minY + pad);
+
+  // Pass A: Unified crisp outer outline (drawn slightly expanded BEFORE core fill so interior junctions vanish!)
+  if (style === 'modern_luxe') {
+    og.fillStyle = '#3B3E40';
+    for (const w of walls) {
+      og.fillRect(w.x - 0.9, w.y - 0.9, w.w + 1.8, w.h + 1.8);
+    }
+    // Pass B: Unified solid slate-charcoal core fill (zero internal seams!)
+    og.fillStyle = '#55585B';
+    for (const w of walls) {
+      og.fillRect(w.x, w.y, w.w, w.h);
+    }
+  } else {
+    // studio3d / watercolor: unified dark wall outer rim
+    og.fillStyle = style === 'studio3d' ? '#4C443C' : '#3E3731';
+    for (const w of walls) {
+      og.fillRect(w.x, w.y, w.w, w.h);
+    }
+    // Pass B (studio3d): Unified warm architectural top bevel across all intersecting walls
+    if (style === 'studio3d') {
+      const innerPad = 2.4;
+      const cg = og.createLinearGradient(minX, minY, maxX, maxY);
+      cg.addColorStop(0, '#72685E');
+      cg.addColorStop(1, '#585047');
+      og.fillStyle = cg;
+      for (const w of walls) {
+        if (w.w > 6 && w.h > 6) {
+          // Slightly overlap along the long axis so L/T joints blend smoothly without inner borders!
+          const horiz = w.w >= w.h;
+          const ix = horiz ? w.x + 0.5 : w.x + innerPad;
+          const iy = horiz ? w.y + innerPad : w.y + 0.5;
+          const iw = horiz ? Math.max(1, w.w - 1) : Math.max(1, w.w - innerPad * 2);
+          const ih = horiz ? Math.max(1, w.h - innerPad * 2) : Math.max(1, w.h - 1);
+          og.fillRect(ix, iy, iw, ih);
+        }
+      }
+    }
+  }
+
+  // Composite the unified monolithic wall layer onto main canvas with ONE clean outer cast shadow!
+  ctx.save();
+  if (showShadows) {
+    if (style === 'modern_luxe') {
+      setShadow(ctx, 16, 6, 9, 0.36, true);
+    } else if (style === 'studio3d') {
+      setShadow(ctx, 18, 7, 10, 0.38, false);
+    } else {
+      setShadow(ctx, 7, 3, 4, 0.16, false);
+    }
+  }
+  ctx.drawImage(off, minX - pad, minY - pad, boxW, boxH);
+  noShadow(ctx);
+  ctx.restore();
+}
+
 function drawRCColumn(
   ctx: CanvasRenderingContext2D,
   col: ArchColumn,
@@ -525,6 +620,8 @@ export interface Render2DParams {
   selectedId: string | null;
   showDims: boolean;
   showShadows?: boolean;
+  /** 輸出／全局預覽模式：將所有牆線聯集融合為無縫一體牆體（消除塊狀接縫） */
+  seamlessWalls?: boolean;
   zoom: number;
   panX: number;
   panY: number;
@@ -591,6 +688,7 @@ export function render2DScene(p: Render2DParams) {
     selectedId,
     showDims,
     showShadows = true,
+    seamlessWalls = false,
     zoom,
     panX,
     panY,
@@ -928,38 +1026,42 @@ export function render2DScene(p: Render2DParams) {
   });
 
   // Architectural Walls, Columns, Shafts, Windows & Interactive Doors
-  unit.walls.forEach((w) => {
-    drawBevelWall(ctx, w.x, w.y, w.w, w.h, style, showShadows);
-    if (w.id && w.id === selectedId) {
-      ctx.save();
-      ctx.strokeStyle = '#1E82A0';
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([5, 3]);
-      ctx.strokeRect(w.x - 3, w.y - 3, w.w + 6, w.h + 6);
-      ctx.setLineDash([]);
-      // Draggable endpoint handles to stretch/shorten wall right onto underlay ink!
-      const horiz = w.w >= w.h;
-      const pts = horiz
-        ? [
-            { x: w.x, y: w.y + w.h / 2 },
-            { x: w.x + w.w, y: w.y + w.h / 2 },
-          ]
-        : [
-            { x: w.x + w.w / 2, y: w.y },
-            { x: w.x + w.w / 2, y: w.y + w.h },
-          ];
-      pts.forEach((pt) => {
-        ctx.fillStyle = '#FFFFFF';
+  if (seamlessWalls) {
+    drawSeamlessWallsUnion(ctx, unit.walls, style, showShadows);
+  } else {
+    unit.walls.forEach((w) => {
+      drawBevelWall(ctx, w.x, w.y, w.w, w.h, style, showShadows);
+      if (w.id && w.id === selectedId) {
+        ctx.save();
         ctx.strokeStyle = '#1E82A0';
         ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      });
-      ctx.restore();
-    }
-  });
+        ctx.setLineDash([5, 3]);
+        ctx.strokeRect(w.x - 3, w.y - 3, w.w + 6, w.h + 6);
+        ctx.setLineDash([]);
+        // Draggable endpoint handles to stretch/shorten wall right onto underlay ink!
+        const horiz = w.w >= w.h;
+        const pts = horiz
+          ? [
+              { x: w.x, y: w.y + w.h / 2 },
+              { x: w.x + w.w, y: w.y + w.h / 2 },
+            ]
+          : [
+              { x: w.x + w.w / 2, y: w.y },
+              { x: w.x + w.w / 2, y: w.y + w.h },
+            ];
+        pts.forEach((pt) => {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.strokeStyle = '#1E82A0';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+    });
+  }
   unit.columns.forEach((c) => drawRCColumn(ctx, c, style, showShadows));
   unit.shafts.forEach((s) => drawPipeShaft(ctx, s));
   if (unit.slidingDoor) drawSlidingDoor(ctx, unit.slidingDoor);

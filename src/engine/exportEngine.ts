@@ -66,18 +66,19 @@ export interface ExportSceneState {
 }
 
 /**
- * 離屏高解析 PNG 匯出（自動隱藏選取虛線框，加上專業底部建築標題列）
+ * 共用離屏輸出畫布渲染器（自動隱藏選取虛線框、啟用無縫一體化融合牆體 seamlessWalls: true、附加專業標題圖框）
  */
-export function exportHighResPng(
+function renderExportCanvas(
   state: ExportSceneState,
-  preset: PngResolutionPreset
-) {
-  const { width, height } = PNG_PRESETS[preset];
+  width: number,
+  height: number,
+  badgeLabel: string
+): HTMLCanvasElement | null {
   const off = document.createElement('canvas');
   off.width = width;
   off.height = height;
   const ctx = off.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) return null;
 
   const footerH = Math.round(height * 0.055);
   const drawH = height - footerH;
@@ -124,6 +125,7 @@ export function exportHighResPng(
       selectedId: null, // 乾淨輸出，隱藏所有選取框！
       showDims: state.showDims,
       showShadows: state.showShadows ?? true,
+      seamlessWalls: true, // 無縫一體化牆體融合，消除接合塊狀感！
       zoom: 1,
       panX: 0,
       panY: 0,
@@ -163,10 +165,36 @@ export function exportHighResPng(
   ctx.font = `500 ${subSize}px "Plus Jakarta Sans", "Noto Sans TC", sans-serif`;
   ctx.textAlign = 'right';
   ctx.fillText(
-    `PlanFlow Studio  •  CNS 1:1 (cm)  •  ${preset.toUpperCase()}`,
+    `PlanFlow Studio  •  CNS 1:1 (cm)  •  ${badgeLabel}`,
     width - padX,
     cy
   );
+
+  return off;
+}
+
+/**
+ * 產生匯出中心用的「全局無縫融合預覽圖」（即時檢視牆線一體融合後的實際成品）
+ */
+export function renderExportPreviewDataUrl(
+  state: ExportSceneState,
+  preset: PngResolutionPreset = '4k'
+): string | null {
+  const off = renderExportCanvas(state, 1440, 1018, preset.toUpperCase());
+  if (!off) return null;
+  return off.toDataURL('image/png', 0.92);
+}
+
+/**
+ * 離屏高解析 PNG 匯出（自動隱藏選取虛線框、無縫一體化牆線，加上專業底部建築標題列）
+ */
+export function exportHighResPng(
+  state: ExportSceneState,
+  preset: PngResolutionPreset
+) {
+  const { width, height } = PNG_PRESETS[preset];
+  const off = renderExportCanvas(state, width, height, preset.toUpperCase());
+  if (!off) return;
 
   off.toBlob(
     (blob) => {

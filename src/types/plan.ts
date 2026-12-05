@@ -139,6 +139,8 @@ export interface ArchWall {
   w: number;
   h: number;
   h3d: number;
+  /** 鎖定後滑鼠點擊穿透，避免編輯家具時誤點牆線 */
+  locked?: boolean;
 }
 
 export interface ArchColumn {

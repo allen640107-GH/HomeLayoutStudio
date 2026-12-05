@@ -1396,7 +1396,7 @@ export default function App() {
     }
     for (let i = unit.walls.length - 1; i >= 0; i--) {
       const w = unit.walls[i];
-      if (!w.id) continue;
+      if (!w.id || w.locked) continue;
       if (pt.x >= w.x - 3 && pt.x <= w.x + w.w + 3 && pt.y >= w.y - 3 && pt.y <= w.y + w.h + 3) {
         return { kind: 'wall' as const, id: w.id };
       }
@@ -3772,6 +3772,54 @@ export default function App() {
           </div>
         )}
 
+        {unit.walls.some((w) => !!w.id) && (() => {
+          const customWalls = unit.walls.filter((w) => !!w.id);
+          const allLocked = customWalls.every((w) => w.locked);
+          const lockedCnt = customWalls.filter((w) => w.locked).length;
+          return (
+            <div className="col-span-2 flex items-center justify-between gap-1 px-2 py-1.5 rounded-xl bg-[#F3EDE3] border border-[#DED2C0] text-[10px]">
+              <span className="font-bold text-[#5B452C] truncate">
+                自建牆線 ({customWalls.length})
+                {lockedCnt > 0 && `・已鎖 ${lockedCnt}`}
+              </span>
+              <button
+                onClick={() => {
+                  const nextLock = !allLocked;
+                  updateCurrentUnit((u) => ({
+                    ...u,
+                    walls: u.walls.map((w) =>
+                      w.id ? { ...w, locked: nextLock } : w
+                    ),
+                  }));
+                  if (nextLock && selectedWall) setSelectedId(null);
+                  showToast(
+                    nextLock
+                      ? '已鎖定全部自建牆線，編輯家具不再誤點！'
+                      : '已解鎖全部自建牆線，可重新拖曳或微調'
+                  );
+                }}
+                className={`flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold cursor-pointer shrink-0 ${
+                  allLocked
+                    ? 'bg-amber-100 border-amber-300 text-amber-900'
+                    : 'bg-white border-[#D4C7B4] text-[#2A241F] hover:bg-[#FAF7F2]'
+                }`}
+              >
+                {allLocked ? (
+                  <>
+                    <Unlock className="w-3 h-3" />
+                    全部解鎖
+                  </>
+                ) : (
+                  <>
+                    <Lock className="w-3 h-3" />
+                    全部鎖定
+                  </>
+                )}
+              </button>
+            </div>
+          );
+        })()}
+
         {customInk && (
           <>
             <button
@@ -5303,6 +5351,18 @@ export default function App() {
                   </button>
                 </div>
                 <button
+                  onClick={() => {
+                    updateSelectedWall({ locked: true });
+                    setSelectedId(null);
+                    showToast('已鎖定此牆線！編輯家具不再誤點（可於左側「自建牆線」一鍵解鎖）');
+                  }}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2A241F] text-white text-[11px] font-bold hover:opacity-90 cursor-pointer"
+                  title="鎖定後點擊穿透，避免移動家具時誤點牆線"
+                >
+                  <Lock className="w-3.5 h-3.5 text-amber-300" />
+                  鎖定牆線
+                </button>
+                <button
                   onClick={deleteSelected}
                   className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 font-bold cursor-pointer"
                 >
@@ -5897,10 +5957,11 @@ export default function App() {
         />
       )}
 
-      {/* PROFESSIONAL EXPORT MODAL (2K/4K/6K PNG + Illustrator Layered SVG) */}
+      {/* PROFESSIONAL EXPORT MODAL (Global Seamless Preview + 2K/4K/6K PNG + Illustrator Layered SVG) */}
       {showExportModal && (
         <ExportModal
           projectName={projectName}
+          exportState={buildExportState()}
           onExportPng={handleExportHighResPng}
           onExportSvg={handleExportVectorSvg}
           onSaveProject={handleSaveProjectFile}
