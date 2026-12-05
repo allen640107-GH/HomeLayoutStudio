@@ -321,6 +321,7 @@ export default function App() {
   // Drafting states
   const [draftPolyline, setDraftPolyline] = useState<Point[]>([]);
   const [wallThickness, setWallThickness] = useState<12 | 15 | 20>(15);
+  const [activeDoorType, setActiveDoorType] = useState<'swing' | 'sliding' | 'double_swing'>('swing');
   const [draftWall, setDraftWall] = useState<{
     x1: number;
     y1: number;
@@ -1347,9 +1348,56 @@ export default function App() {
       }
     }
 
-    // 3. Interactive Doors (click on door swing area or door leaf!)
+    // 3. Interactive Doors (click on door swing area, leaf, or sliding/double jamb track!)
     for (let i = 0; i < doors.length; i++) {
       const d = doors[i];
+      const dt = d.doorType || 'swing';
+      const pad = 18;
+      const inJambBox =
+        d.jambAxis === 'x'
+          ? pt.x >= Math.min(d.jamb1, d.jamb2) - 6 &&
+            pt.x <= Math.max(d.jamb1, d.jamb2) + 6 &&
+            pt.y >= d.jambPos - pad &&
+            pt.y <= d.jambPos + d.wallT + pad
+          : pt.y >= Math.min(d.jamb1, d.jamb2) - 6 &&
+            pt.y <= Math.max(d.jamb1, d.jamb2) + 6 &&
+            pt.x >= d.jambPos - pad &&
+            pt.x <= d.jambPos + d.wallT + pad;
+
+      if (inJambBox) {
+        return { kind: 'door', id: d.id || `door-${i}` };
+      }
+
+      if (dt === 'sliding') continue;
+
+      if (dt === 'double_swing') {
+        const halfW = d.w / 2;
+        const swingSign =
+          d.jambAxis === 'x'
+            ? Math.sin((d.endDeg * Math.PI) / 180) >= 0
+              ? 1
+              : -1
+            : Math.cos((d.endDeg * Math.PI) / 180) >= 0
+              ? 1
+              : -1;
+        const inDoubleArc =
+          d.jambAxis === 'x'
+            ? pt.x >= Math.min(d.jamb1, d.jamb2) &&
+              pt.x <= Math.max(d.jamb1, d.jamb2) &&
+              (swingSign > 0
+                ? pt.y >= d.jambPos && pt.y <= d.jambPos + d.wallT + halfW
+                : pt.y <= d.jambPos + d.wallT && pt.y >= d.jambPos - halfW)
+            : pt.y >= Math.min(d.jamb1, d.jamb2) &&
+              pt.y <= Math.max(d.jamb1, d.jamb2) &&
+              (swingSign > 0
+                ? pt.x >= d.jambPos && pt.x <= d.jambPos + d.wallT + halfW
+                : pt.x <= d.jambPos + d.wallT && pt.x >= d.jambPos - halfW);
+        if (inDoubleArc) {
+          return { kind: 'door', id: d.id || `door-${i}` };
+        }
+        continue;
+      }
+
       const distToHinge = Math.hypot(pt.x - d.hx, pt.y - d.hy);
       if (distToHinge <= d.w * 0.85) {
         // Also verify click is roughly on the swing side
@@ -2198,10 +2246,11 @@ export default function App() {
       const horizOpening = snap.horiz;
       const wt = snap.wallT;
       pushHistory();
-      const doorW = 90;
+      const doorW = activeDoorType === 'swing' ? 90 : 160;
       const newDoor: ArchDoor = horizOpening
         ? {
             id: uid('door'),
+            doorType: activeDoorType,
             hx: px - doorW / 2,
             hy: py,
             w: doorW,
@@ -2216,6 +2265,7 @@ export default function App() {
           }
         : {
             id: uid('door'),
+            doorType: activeDoorType,
             hx: px,
             hy: py - doorW / 2,
             w: doorW,
@@ -2231,7 +2281,13 @@ export default function App() {
       setDoors((prev) => [...prev, newDoor]);
       setSelectedId(newDoor.id!);
       setToolMode('select');
-      showToast('已鎖牆放置互動門扇！可直接拖曳移動，或於下方微調開向、方向與位置');
+      const doorLabel =
+        activeDoorType === 'sliding'
+          ? '滑門'
+          : activeDoorType === 'double_swing'
+            ? '雙開門'
+            : '單開門';
+      showToast(`已鎖牆放置 ${doorW}cm ${doorLabel}！可直接拖曳移動，或於下方切換門型、門寬與方向`);
       return;
     }
 
@@ -4019,7 +4075,7 @@ export default function App() {
             setToolMode('place_door');
             setViewMode((m) => (m === 'iso' ? 'studio3d' : m));
             setMobileDrawer('none');
-            showToast('放互動門：點一下門洞位置即放置可翻轉開向的 90cm 門扇');
+            showToast('放互動門：可於下方選擇「單開 / 滑門 / 雙開」，再點一下牆面門洞位置放置');
           }}
           className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border text-[10px] font-semibold cursor-pointer ${
             toolMode === 'place_door'
@@ -4084,6 +4140,33 @@ export default function App() {
                   }`}
                 >
                   {t}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {toolMode === 'place_door' && (
+          <div className="col-span-2 flex items-center justify-between gap-1 px-2 py-1.5 rounded-xl bg-[#EBF3F7] border border-[#C6DCE6]">
+            <span className="text-[10px] font-bold text-[#246D8A]">門型</span>
+            <div className="flex gap-1">
+              {(
+                [
+                  { id: 'swing', label: '單開' },
+                  { id: 'sliding', label: '滑門' },
+                  { id: 'double_swing', label: '雙開' },
+                ] as const
+              ).map((dt) => (
+                <button
+                  key={dt.id}
+                  onClick={() => setActiveDoorType(dt.id)}
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
+                    activeDoorType === dt.id
+                      ? 'bg-[#246D8A] text-white'
+                      : 'bg-white text-[#3F535E] hover:bg-[#F5FAFC]'
+                  }`}
+                >
+                  {dt.label}
                 </button>
               ))}
             </div>
@@ -5491,24 +5574,96 @@ export default function App() {
             </div>
           )}
 
-          {/* BOTTOM-CENTER FLOATING PROPERTY PANEL: INTERACTIVE DOOR DIRECTION, WIDTH & POSITION NUDGE */}
-          {selectedDoor && viewMode !== 'iso' && (
+          {/* BOTTOM-CENTER FLOATING PROPERTY PANEL: INTERACTIVE DOOR TYPE, DIRECTION, WIDTH & POSITION NUDGE */}
+          {selectedDoor && viewMode !== 'iso' && (() => {
+            const curDoorType = selectedDoor.doorType || 'swing';
+            return (
             <div className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-white/96 backdrop-blur-md border border-[#D8CEBE] rounded-2xl shadow-xl px-3.5 py-2 flex flex-wrap items-center justify-center gap-2 text-xs max-w-[95%] z-20">
               <span className="font-bold text-[#246D8A]">門扇設定</span>
-              <button
-                onClick={() => updateSelectedDoor(flipDoorHinge)}
-                className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
+              <div
+                className="flex items-center gap-0.5 bg-[#EBF3F7] p-0.5 rounded-xl border border-[#C6DCE6]"
+                title="即時切換單開門、滑門或雙開門"
               >
-                <FlipHorizontal2 className="w-3.5 h-3.5" />
-                左／右開
-              </button>
-              <button
-                onClick={() => updateSelectedDoor(flipDoorSwingInOut)}
-                className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
-              >
-                <FlipVertical2 className="w-3.5 h-3.5" />
-                內／外開
-              </button>
+                {(
+                  [
+                    { id: 'swing', label: '單開' },
+                    { id: 'sliding', label: '滑門' },
+                    { id: 'double_swing', label: '雙開' },
+                  ] as const
+                ).map((dt) => (
+                  <button
+                    key={dt.id}
+                    onClick={() =>
+                      updateSelectedDoor((d) => {
+                        const prevType = d.doorType || 'swing';
+                        if (prevType === dt.id) return d;
+                        const center = (d.jamb1 + d.jamb2) / 2;
+                        let nextW = d.w;
+                        if (prevType === 'swing' && (dt.id === 'sliding' || dt.id === 'double_swing') && d.w <= 105) {
+                          nextW = 160;
+                        } else if (dt.id === 'swing' && d.w >= 140) {
+                          nextW = 90;
+                        }
+                        const j1 = Math.round(center - nextW / 2);
+                        const j2 = j1 + nextW;
+                        return {
+                          ...d,
+                          doorType: dt.id,
+                          w: nextW,
+                          jamb1: j1,
+                          jamb2: j2,
+                          hx: d.jambAxis === 'x' ? j1 : d.hx,
+                          hy: d.jambAxis === 'y' ? j1 : d.hy,
+                        };
+                      })
+                    }
+                    className={`px-2 py-0.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                      curDoorType === dt.id
+                        ? 'bg-[#246D8A] text-white shadow-xs'
+                        : 'text-[#3F535E] hover:bg-white/80'
+                    }`}
+                  >
+                    {dt.label}
+                  </button>
+                ))}
+              </div>
+              {curDoorType === 'swing' && (
+                <>
+                  <button
+                    onClick={() => updateSelectedDoor(flipDoorHinge)}
+                    className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
+                  >
+                    <FlipHorizontal2 className="w-3.5 h-3.5" />
+                    左／右開
+                  </button>
+                  <button
+                    onClick={() => updateSelectedDoor(flipDoorSwingInOut)}
+                    className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
+                  >
+                    <FlipVertical2 className="w-3.5 h-3.5" />
+                    內／外開
+                  </button>
+                </>
+              )}
+              {curDoorType === 'sliding' && (
+                <button
+                  onClick={() => updateSelectedDoor((d) => ({ ...d, ccw: !d.ccw }))}
+                  className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
+                  title="切換前後軌道與滑動箭頭方向"
+                >
+                  <FlipHorizontal2 className="w-3.5 h-3.5" />
+                  翻轉滑向
+                </button>
+              )}
+              {curDoorType === 'double_swing' && (
+                <button
+                  onClick={() => updateSelectedDoor(flipDoorSwingInOut)}
+                  className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
+                >
+                  <FlipVertical2 className="w-3.5 h-3.5" />
+                  內／外開
+                </button>
+              )}
               <button
                 onClick={rotateSelectedDoor90}
                 className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F3EDE3] hover:bg-[#E7DAC6] font-bold text-[#3F362E] cursor-pointer"
@@ -5522,10 +5677,10 @@ export default function App() {
                 <FreeNumberInput
                   value={selectedDoor.w}
                   min={50}
-                  max={160}
+                  max={360}
                   onCommit={(val) =>
                     updateSelectedDoor((d) => {
-                      const nextW = Math.max(50, val);
+                      const nextW = Math.max(50, Math.min(360, val));
                       return {
                         ...d,
                         w: nextW,
@@ -5574,7 +5729,8 @@ export default function App() {
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
             </div>
-          )}
+            );
+          })()}
 
           {/* BOTTOM-CENTER FLOATING PROPERTY PANEL: SELECTED FLOOR PATCH (Polygon Nodes + Lock + Delete!) */}
           {selectedPatch && viewMode !== 'iso' && (() => {

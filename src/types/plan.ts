@@ -175,6 +175,8 @@ export interface ArchSlidingDoor {
 
 export interface ArchDoor {
   id?: string;
+  /** 門片形式：swing=單開門（預設）、sliding=雙片滑門／拉門、double_swing=對開雙開門 */
+  doorType?: 'swing' | 'sliding' | 'double_swing';
   hx: number;
   hy: number;
   w: number;

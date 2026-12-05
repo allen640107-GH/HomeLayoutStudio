@@ -459,6 +459,137 @@ function drawCNSDoor(
   showShadows = true
 ) {
   ctx.save();
+  const doorType = d.doorType || 'swing';
+
+  // --- 1. SLIDING DOOR (橫／直雙向支援，標準 CNS 雙軌交錯拉門＋滑向箭頭) ---
+  if (doorType === 'sliding') {
+    const isH = d.jambAxis === 'x';
+    const sx = isH ? Math.min(d.jamb1, d.jamb2) : d.jambPos;
+    const sy = isH ? d.jambPos : Math.min(d.jamb1, d.jamb2);
+    const len = Math.max(40, Math.abs(d.jamb2 - d.jamb1));
+    const t = Math.max(10, d.wallT);
+
+    // Transform into local horizontal track coords (0..len, 0..t)
+    ctx.translate(sx, sy);
+    if (!isH) {
+      ctx.translate(t, 0);
+      ctx.rotate(Math.PI / 2);
+    }
+
+    // Track cavity background
+    ctx.fillStyle = '#F5F2EB';
+    ctx.fillRect(0, 0, len, t);
+    ctx.strokeStyle = isSelected ? '#1E82A0' : '#4C443C';
+    ctx.lineWidth = isSelected ? 1.8 : 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(len, 0);
+    ctx.moveTo(0, t);
+    ctx.lineTo(len, t);
+    ctx.stroke();
+
+    // Left & right jamb blocks
+    ctx.fillStyle = isSelected ? '#1E82A0' : '#5E4632';
+    ctx.fillRect(0, 0, 5, t);
+    ctx.fillRect(len - 5, 0, 5, t);
+
+    // Two overlapping sliding door panels (upper & lower tracks)
+    const pw = (len - 10) * 0.54;
+    const pH = Math.max(3.5, t * 0.32);
+    ctx.fillStyle = isSelected
+      ? 'rgba(44, 142, 176, 0.35)'
+      : 'rgba(176, 216, 232, 0.58)';
+    ctx.strokeStyle = isSelected ? '#0F5266' : '#3E5E6E';
+    ctx.lineWidth = 1.25;
+
+    const p1x = d.ccw ? len - 5 - pw : 5;
+    const p2x = d.ccw ? 5 : len - 5 - pw;
+    ctx.fillRect(p1x, t * 0.16, pw, pH);
+    ctx.strokeRect(p1x, t * 0.16, pw, pH);
+    ctx.fillRect(p2x, t * 0.52, pw, pH);
+    ctx.strokeRect(p2x, t * 0.52, pw, pH);
+
+    // Subtle directional sliding arrow
+    ctx.strokeStyle = isSelected ? '#1E82A0' : 'rgba(72, 96, 108, 0.65)';
+    ctx.lineWidth = 1.25;
+    const ay = t + 9;
+    const a1 = len * 0.28;
+    const a2 = len * 0.72;
+    const tip = d.ccw ? a1 : a2;
+    const dir = d.ccw ? 1 : -1;
+    ctx.beginPath();
+    ctx.moveTo(a1, ay);
+    ctx.lineTo(a2, ay);
+    ctx.moveTo(tip + dir * 7, ay - 3.5);
+    ctx.lineTo(tip, ay);
+    ctx.lineTo(tip + dir * 7, ay + 3.5);
+    ctx.stroke();
+
+    ctx.restore();
+    return;
+  }
+
+  // --- 2. DOUBLE SWING DOOR (對開雙開門) ---
+  if (doorType === 'double_swing') {
+    const isH = d.jambAxis === 'x';
+    const j1 = Math.min(d.jamb1, d.jamb2);
+    const j2 = Math.max(d.jamb1, d.jamb2);
+    const halfW = Math.max(25, (j2 - j1) / 2);
+    const swingOut = d.endDeg === 270 || d.endDeg === 180;
+
+    // Jambs
+    ctx.fillStyle = isSelected ? '#1E82A0' : d.entry ? '#5E4632' : '#7D6650';
+    if (isH) {
+      ctx.fillRect(j1, d.jambPos, 4, d.wallT);
+      ctx.fillRect(j2 - 4, d.jambPos, 4, d.wallT);
+    } else {
+      ctx.fillRect(d.jambPos, j1, d.wallT, 4);
+      ctx.fillRect(d.jambPos, j2 - 4, d.wallT, 4);
+    }
+
+    const drawLeaf = (hx: number, hy: number, sDeg: number, eDeg: number, ccw: boolean) => {
+      const r1 = (sDeg * Math.PI) / 180;
+      const r2 = (eDeg * Math.PI) / 180;
+      ctx.strokeStyle = isSelected
+        ? '#1E82A0'
+        : style === 'studio3d'
+          ? 'rgba(92, 76, 60, 0.58)'
+          : 'rgba(68, 56, 44, 0.65)';
+      ctx.lineWidth = isSelected ? 2 : 1.2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(hx, hy, halfW - 3, r1, r2, ccw);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(r2);
+      if (showShadows) setShadow(ctx, 4, 1, 2, 0.22);
+      ctx.fillStyle = isSelected ? '#2C8EB0' : d.entry ? '#7B5B3E' : '#C9AA85';
+      roundRect(ctx, 0, -2.5, halfW - 3, 5, 1.5);
+      ctx.fill();
+      noShadow(ctx);
+      ctx.strokeStyle = isSelected ? '#0F5266' : '#4A3A2C';
+      ctx.lineWidth = isSelected ? 1.5 : 1.1;
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    if (isH) {
+      const hy = swingOut ? d.jambPos : d.jambPos + d.wallT;
+      drawLeaf(j1, hy, 0, swingOut ? 270 : 90, swingOut);
+      drawLeaf(j2, hy, 180, swingOut ? 270 : 90, !swingOut);
+    } else {
+      const hx = swingOut ? d.jambPos : d.jambPos + d.wallT;
+      drawLeaf(hx, j1, 90, swingOut ? 180 : 0, !swingOut);
+      drawLeaf(hx, j2, 270, swingOut ? 180 : 0, swingOut);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // --- 3. STANDARD SINGLE SWING DOOR (單開門) ---
   ctx.fillStyle = isSelected ? '#1E82A0' : d.entry ? '#5E4632' : '#7D6650';
   if (d.jambAxis === 'x') {
     ctx.fillRect(d.jamb1, d.jambPos, 4, d.wallT);
