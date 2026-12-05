@@ -180,9 +180,10 @@ export function renderExportPreviewDataUrl(
   state: ExportSceneState,
   preset: PngResolutionPreset = '4k'
 ): string | null {
-  const off = renderExportCanvas(state, 1440, 1018, preset.toUpperCase());
+  // High-res 2000px preview so zooming in 300%-400% inside ExportModal stays razor-sharp!
+  const off = renderExportCanvas(state, 2000, 1414, preset.toUpperCase());
   if (!off) return null;
-  return off.toDataURL('image/png', 0.92);
+  return off.toDataURL('image/png', 0.94);
 }
 
 /**

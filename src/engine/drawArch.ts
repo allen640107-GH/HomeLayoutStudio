@@ -141,8 +141,9 @@ export function drawBevelWall(
 
 /**
  * 輸出／全局預覽專用「無縫一體化牆體渲染」：
- * 採多通道聯集繪製（1. 統一外投影 → 2. 統一外框輪廓 → 3. 統一實心牆體填滿 → 4. 統一內層質感），
- * 徹底消除 L/T 字牆線相接處的塊狀接縫與重疊陰影，呈現建築簡報級一體成型牆體！
+ * 1. 相接牆線自動橋接規則：凡兩道牆線相接或間距 <= 3.5 cm（L 型轉角、T 型丁字、共線對接），自動向內延伸橋接無縫隙
+ * 2. 採多通道聯集繪製（統一外框 → 統一實心填滿 → 統一內層質感 → 統一外投影），
+ *    徹底消除所有相接牆線的塊狀接縫與重疊陰影！
  */
 function drawSeamlessWallsUnion(
   ctx: CanvasRenderingContext2D,
@@ -152,12 +153,72 @@ function drawSeamlessWallsUnion(
 ) {
   if (walls.length === 0) return;
 
-  // Compute tight bounding box for offscreen union compositing so drop shadow is cast ONLY from outer union silhouette
+  // Step 1: Clone & auto-bridge touching / near-touching wall joints (<= 3.5 cm tolerance)
+  const bridged = walls.map((w) => ({ ...w }));
+  const TOL = 3.5;
+
+  for (let i = 0; i < bridged.length; i++) {
+    const a = bridged[i];
+    const aHoriz = a.w >= a.h;
+    for (let j = 0; j < bridged.length; j++) {
+      if (i === j) continue;
+      const b = bridged[j];
+      const bHoriz = b.w >= b.h;
+
+      if (aHoriz && !bHoriz) {
+        // Horizontal wall A meeting Vertical wall B (L-corner or T-junction)
+        const yOverlap = a.y < b.y + b.h + TOL && a.y + a.h > b.y - TOL;
+        if (yOverlap) {
+          // A's right end touches B's left side
+          if (Math.abs(a.x + a.w - b.x) <= TOL) {
+            a.w = Math.max(a.w, b.x + Math.min(b.w, 6) - a.x);
+          }
+          // A's left end touches B's right side
+          if (Math.abs(a.x - (b.x + b.w)) <= TOL) {
+            const targetX = b.x + Math.max(0, b.w - 6);
+            a.w += a.x - targetX;
+            a.x = targetX;
+          }
+        }
+      } else if (!aHoriz && bHoriz) {
+        // Vertical wall A meeting Horizontal wall B
+        const xOverlap = a.x < b.x + b.w + TOL && a.x + a.w > b.x - TOL;
+        if (xOverlap) {
+          // A's bottom end touches B's top side
+          if (Math.abs(a.y + a.h - b.y) <= TOL) {
+            a.h = Math.max(a.h, b.y + Math.min(b.h, 6) - a.y);
+          }
+          // A's top end touches B's bottom side
+          if (Math.abs(a.y - (b.y + b.h)) <= TOL) {
+            const targetY = b.y + Math.max(0, b.h - 6);
+            a.h += a.y - targetY;
+            a.y = targetY;
+          }
+        }
+      } else if (aHoriz && bHoriz) {
+        // Collinear horizontal butt-joint
+        if (Math.abs(a.y - b.y) <= TOL && Math.abs(a.h - b.h) <= TOL) {
+          if (b.x >= a.x + a.w - 1 && b.x - (a.x + a.w) <= TOL) {
+            a.w = b.x + 2 - a.x;
+          }
+        }
+      } else {
+        // Collinear vertical butt-joint
+        if (Math.abs(a.x - b.x) <= TOL && Math.abs(a.w - b.w) <= TOL) {
+          if (b.y >= a.y + a.h - 1 && b.y - (a.y + a.h) <= TOL) {
+            a.h = b.y + 2 - a.y;
+          }
+        }
+      }
+    }
+  }
+
+  // Compute tight bounding box for offscreen union compositing
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
-  for (const w of walls) {
+  for (const w of bridged) {
     if (w.x < minX) minX = w.x;
     if (w.y < minY) minY = w.y;
     if (w.x + w.w > maxX) maxX = w.x + w.w;
@@ -180,39 +241,57 @@ function drawSeamlessWallsUnion(
   og.scale(res, res);
   og.translate(-minX + pad, -minY + pad);
 
-  // Pass A: Unified crisp outer outline (drawn slightly expanded BEFORE core fill so interior junctions vanish!)
+  // Pass A: Unified crisp outer outline (drawn expanded BEFORE core fill so all interior junctions vanish!)
   if (style === 'modern_luxe') {
     og.fillStyle = '#3B3E40';
-    for (const w of walls) {
+    for (const w of bridged) {
       og.fillRect(w.x - 0.9, w.y - 0.9, w.w + 1.8, w.h + 1.8);
     }
-    // Pass B: Unified solid slate-charcoal core fill (zero internal seams!)
+    // Pass B: Unified solid slate-charcoal core fill (100% seamless!)
     og.fillStyle = '#55585B';
-    for (const w of walls) {
+    for (const w of bridged) {
       og.fillRect(w.x, w.y, w.w, w.h);
     }
   } else {
     // studio3d / watercolor: unified dark wall outer rim
     og.fillStyle = style === 'studio3d' ? '#4C443C' : '#3E3731';
-    for (const w of walls) {
+    for (const w of bridged) {
       og.fillRect(w.x, w.y, w.w, w.h);
     }
-    // Pass B (studio3d): Unified warm architectural top bevel across all intersecting walls
+    // Pass B (studio3d): Unified warm architectural top bevel seamlessly merged across every touching corner!
     if (style === 'studio3d') {
-      const innerPad = 2.4;
+      const innerPad = 2.2;
       const cg = og.createLinearGradient(minX, minY, maxX, maxY);
       cg.addColorStop(0, '#72685E');
       cg.addColorStop(1, '#585047');
       og.fillStyle = cg;
-      for (const w of walls) {
+      for (const w of bridged) {
         if (w.w > 6 && w.h > 6) {
-          // Slightly overlap along the long axis so L/T joints blend smoothly without inner borders!
-          const horiz = w.w >= w.h;
-          const ix = horiz ? w.x + 0.5 : w.x + innerPad;
-          const iy = horiz ? w.y + innerPad : w.y + 0.5;
-          const iw = horiz ? Math.max(1, w.w - 1) : Math.max(1, w.w - innerPad * 2);
-          const ih = horiz ? Math.max(1, w.h - innerPad * 2) : Math.max(1, w.h - 1);
-          og.fillRect(ix, iy, iw, ih);
+          og.fillRect(
+            w.x + innerPad,
+            w.y + innerPad,
+            Math.max(1, w.w - innerPad * 2),
+            Math.max(1, w.h - innerPad * 2)
+          );
+        }
+      }
+      // Fill interior bevel bridges wherever two bridged walls overlap
+      for (let i = 0; i < bridged.length; i++) {
+        for (let j = i + 1; j < bridged.length; j++) {
+          const a = bridged[i];
+          const b = bridged[j];
+          const ix1 = Math.max(a.x, b.x);
+          const iy1 = Math.max(a.y, b.y);
+          const ix2 = Math.min(a.x + a.w, b.x + b.w);
+          const iy2 = Math.min(a.y + a.h, b.y + b.h);
+          if (ix2 > ix1 && iy2 > iy1) {
+            og.fillRect(
+              ix1 + innerPad * 0.5,
+              iy1 + innerPad * 0.5,
+              Math.max(1, ix2 - ix1 - innerPad),
+              Math.max(1, iy2 - iy1 - innerPad)
+            );
+          }
         }
       }
     }
