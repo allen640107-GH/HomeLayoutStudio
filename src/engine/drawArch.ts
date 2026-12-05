@@ -2377,25 +2377,19 @@ export function renderIsoScene(params: {
       }
 
       case 'bath_shower_swing':
-      case 'bath_shower_sliding': {
-        const glassT = 3.5;
-        // Thin stone curb base
-        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, w, d, 0, 3, '#E8EEF2', '#CBD6DD', '#B0BEC7', fx, fy);
-        // Translucent tempered glass walls (left, right, front)
-        ctx.save();
-        ctx.globalAlpha = 0.42;
-        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -d / 2, glassT, d, 3, 76, '#D4EEF8', '#9CCCE0', '#7AB4CC', fx, fy);
-        drawLocalIsoBox(f.x, f.y, rotRad, w / 2 - glassT, -d / 2, glassT, d, 3, 76, '#D4EEF8', '#9CCCE0', '#7AB4CC', fx, fy);
-        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, d / 2 - glassT, w, glassT, 3, 76, '#D4EEF8', '#9CCCE0', '#7AB4CC', fx, fy);
-        ctx.restore();
-        return;
-      }
-
+      case 'bath_shower_sliding':
       case 'bath_glass_screen': {
+        // Single linear frameless tempered glass partition strip in 2.5D
         ctx.save();
         ctx.globalAlpha = 0.48;
         drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -2, w, 4, 0, 76, '#D4EEF8', '#9CCCE0', '#7AB4CC', fx, fy);
         ctx.restore();
+        // Slim vertical chrome/dark edge mullions
+        drawLocalIsoBox(f.x, f.y, rotRad, -w / 2, -2.5, 3, 5, 0, 76, '#4B555E', '#363E45', '#252B30', fx, fy);
+        if (f.type !== 'bath_glass_screen') {
+          drawLocalIsoBox(f.x, f.y, rotRad, w / 2 - 3, -2.5, 3, 5, 0, 76, '#4B555E', '#363E45', '#252B30', fx, fy);
+          drawLocalIsoBox(f.x, f.y, rotRad, -1.5, -2.5, 3, 5, 0, 76, '#4B555E', '#363E45', '#252B30', fx, fy);
+        }
         return;
       }
 

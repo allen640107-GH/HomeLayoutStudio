@@ -2432,133 +2432,80 @@ export function drawFurnitureLocal(
 
     case 'bath_shower_swing':
     case 'bath_shower_sliding': {
-      const d = h;
       const isSwing = item.type === 'bath_shower_swing';
-      // Subtle translucent wet-zone glass tint (floor tiles stay visible!)
-      ctx.fillStyle = 'rgba(204, 232, 242, 0.16)';
-      ctx.fillRect(x, y, w, d);
+      const glassT = Math.max(4, Math.min(6, h * 0.45));
 
-      // Floor drainage slope diagonals (subtle CAD wet-zone cross)
-      ctx.strokeStyle = 'rgba(110, 134, 146, 0.28)';
-      ctx.lineWidth = 0.9;
-      ctx.setLineDash([4, 4]);
-      const drainX = x + w * 0.5;
-      const drainY = y + d * 0.5;
-      ctx.beginPath();
-      ctx.moveTo(x + 5, y + 5);
-      ctx.lineTo(drainX, drainY);
-      ctx.moveTo(x + w - 5, y + 5);
-      ctx.lineTo(drainX, drainY);
-      ctx.moveTo(x + 5, y + d - 5);
-      ctx.lineTo(drainX, drainY);
-      ctx.moveTo(x + w - 5, y + d - 5);
-      ctx.lineTo(drainX, drainY);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      // Left & right wall-mount brackets (一字型單排隔間，不框出整個空間、無花灑無落水孔)
+      ctx.fillStyle = '#3E474F';
+      ctx.fillRect(x, -glassT / 2 - 1.5, 4.5, glassT + 3);
+      ctx.fillRect(x + w - 4.5, -glassT / 2 - 1.5, 4.5, glassT + 3);
 
-      // Square chrome floor drain
-      ctx.fillStyle = '#B4C0C8';
-      ctx.fillRect(drainX - 4.5, drainY - 4.5, 9, 9);
-      ctx.strokeStyle = '#5C6973';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(drainX - 4.5, drainY - 4.5, 9, 9);
-      ctx.beginPath();
-      ctx.arc(drainX, drainY, 2, 0, Math.PI * 2);
-      ctx.fillStyle = '#5C6973';
-      ctx.fill();
-
-      // Shower head icon on back wall
-      ctx.fillStyle = '#8E99A2';
-      ctx.fillRect(-10, y + 2, 20, 3.5);
-      ctx.beginPath();
-      ctx.arc(0, y + 12, 5.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#E8EEF2';
-      ctx.fill();
-      ctx.strokeStyle = '#4B5761';
-      ctx.lineWidth = 1.1;
-      ctx.stroke();
-
-      // Perimeter water curb & tempered glass enclosure walls (left, back, right)
-      const frameT = 4.2;
-      ctx.fillStyle = 'rgba(166, 214, 232, 0.58)';
-      ctx.strokeStyle = '#335B6E';
-      ctx.lineWidth = 1.25;
-      // Left & right glass/curb edges
-      ctx.fillRect(x, y, frameT, d);
-      ctx.strokeRect(x, y, frameT, d);
-      ctx.fillRect(x + w - frameT, y, frameT, d);
-      ctx.strokeRect(x + w - frameT, y, frameT, d);
-      // Back wall subtle edge
-      ctx.strokeStyle = 'rgba(72, 92, 104, 0.45)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + w, y);
-      ctx.stroke();
-
-      // Front glass partition & door (at y + d)
       if (isSwing) {
-        // Fixed glass panel on left (~42%) + outward-swing glass door on right (~58%)
-        const doorW = Math.max(36, Math.min(68, w * 0.58));
-        const fixedW = Math.max(8, w - doorW);
-        ctx.fillStyle = 'rgba(166, 214, 232, 0.65)';
-        ctx.strokeStyle = '#335B6E';
-        ctx.lineWidth = 1.3;
-        ctx.fillRect(x, y + d - frameT, fixedW, frameT);
-        ctx.strokeRect(x, y + d - frameT, fixedW, frameT);
+        // Fixed glass panel on left (~44%) + single outward-swing glass door on right (~56%)
+        const doorW = Math.max(36, Math.min(72, (w - 9) * 0.56));
+        const fixedW = Math.max(8, w - 9 - doorW);
+        const hx = x + 4.5 + fixedW;
+
+        // Fixed tempered glass panel
+        ctx.fillStyle = 'rgba(166, 214, 232, 0.68)';
+        ctx.strokeStyle = '#2D596E';
+        ctx.lineWidth = 1.25;
+        ctx.fillRect(x + 4.5, -glassT / 2, fixedW, glassT);
+        ctx.strokeRect(x + 4.5, -glassT / 2, fixedW, glassT);
 
         // Hinge post
-        const hx = x + fixedW;
-        const hy = y + d - frameT / 2;
-        ctx.fillStyle = '#335B6E';
-        ctx.fillRect(hx - 2.5, y + d - frameT - 1, 5, frameT + 2);
+        ctx.fillStyle = '#2D596E';
+        ctx.fillRect(hx - 2, -glassT / 2 - 1, 4, glassT + 2);
 
         // Outward-opening 90° dashed arc
         ctx.strokeStyle = 'rgba(42, 108, 134, 0.72)';
         ctx.lineWidth = 1.2;
         ctx.setLineDash([4, 3]);
         ctx.beginPath();
-        ctx.arc(hx, hy, doorW - 2, 0, Math.PI / 2, false);
+        ctx.arc(hx, 0, doorW, 0, Math.PI / 2, false);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Open glass door leaf (pointing downward outward)
-        ctx.fillStyle = 'rgba(154, 212, 234, 0.78)';
+        // Open frameless glass door leaf (pointing downward outward)
+        ctx.fillStyle = 'rgba(154, 212, 234, 0.8)';
         ctx.strokeStyle = '#24586E';
         ctx.lineWidth = 1.25;
-        ctx.fillRect(hx - 2, hy, 4.2, doorW - 2);
-        ctx.strokeRect(hx - 2, hy, 4.2, doorW - 2);
+        ctx.fillRect(hx - glassT / 2, 0, glassT, doorW);
+        ctx.strokeRect(hx - glassT / 2, 0, glassT, doorW);
       } else {
-        // Sliding glass door enclosure: fixed left glass + single sliding right glass leaf + track & arrow
-        const trackY = y + d - frameT;
-        ctx.strokeStyle = 'rgba(51, 91, 110, 0.55)';
+        // Linear sliding glass partition: dashed track + fixed left glass + single sliding right glass leaf + arrow
+        ctx.strokeStyle = 'rgba(51, 91, 110, 0.52)';
         ctx.lineWidth = 1;
         ctx.setLineDash([4, 3]);
         ctx.beginPath();
-        ctx.moveTo(x + frameT, trackY + frameT / 2);
-        ctx.lineTo(x + w - frameT, trackY + frameT / 2);
+        ctx.moveTo(x + 4.5, 0);
+        ctx.lineTo(x + w - 4.5, 0);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        const fixedW = w * 0.46;
-        const slideW = w * 0.46;
+        const innerW = Math.max(20, w - 9);
+        const fixedW = innerW * 0.52;
+        const slideW = innerW * 0.52;
+
+        // Fixed tempered glass panel (upper track)
         ctx.fillStyle = 'rgba(166, 214, 232, 0.65)';
-        ctx.strokeStyle = '#335B6E';
-        ctx.lineWidth = 1.25;
-        // Fixed glass panel (outer line)
-        ctx.fillRect(x, trackY, fixedW, frameT * 0.85);
-        ctx.strokeRect(x, trackY, fixedW, frameT * 0.85);
-        // Single sliding glass leaf (inner line, slightly ajar)
-        const sx = x + w - frameT - slideW;
-        ctx.fillStyle = 'rgba(136, 204, 230, 0.8)';
-        ctx.fillRect(sx, trackY - 3, slideW, frameT);
-        ctx.strokeRect(sx, trackY - 3, slideW, frameT);
-        // Sliding direction arrow
+        ctx.strokeStyle = '#2D596E';
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(x + 4.5, -glassT * 0.75, fixedW, glassT * 0.85);
+        ctx.strokeRect(x + 4.5, -glassT * 0.75, fixedW, glassT * 0.85);
+
+        // Single sliding glass door leaf (lower track, overlapping center)
+        const sx = x + w - 4.5 - slideW;
+        ctx.fillStyle = 'rgba(136, 204, 230, 0.82)';
+        ctx.fillRect(sx, -glassT * 0.05, slideW, glassT * 0.9);
+        ctx.strokeRect(sx, -glassT * 0.05, slideW, glassT * 0.9);
+
+        // Directional sliding arrow
         ctx.strokeStyle = '#246D8A';
         ctx.lineWidth = 1.25;
-        const ay = y + d + 7;
-        const ax1 = x + w * 0.38;
-        const ax2 = x + w * 0.78;
+        const ay = glassT + 6;
+        const ax1 = x + w * 0.34;
+        const ax2 = x + w * 0.76;
         ctx.beginPath();
         ctx.moveTo(ax2, ay);
         ctx.lineTo(ax1, ay);
