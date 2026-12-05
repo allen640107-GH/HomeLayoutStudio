@@ -38,6 +38,41 @@ import {
 
 const Z_ORDER = { rug: 0, chair: 1, furniture: 2, table: 3, decor: 4 };
 
+export function getPatchPoints(patch: CustomFloorPatch): Point[] {
+  if (patch.points && patch.points.length >= 3) {
+    return patch.points;
+  }
+  return [
+    { x: patch.x, y: patch.y },
+    { x: patch.x + patch.w, y: patch.y },
+    { x: patch.x + patch.w, y: patch.y + patch.h },
+    { x: patch.x, y: patch.y + patch.h },
+  ];
+}
+
+function drawFloorPatchPolygon(
+  ctx: CanvasRenderingContext2D,
+  patch: CustomFloorPatch,
+  style: RenderStyle,
+  tileGridSize: TileGridSize
+) {
+  const pts = getPatchPoints(patch);
+  const tex = getSurfaceTextureCanvas(patch.material, style, tileGridSize);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) {
+    ctx.lineTo(pts[i].x, pts[i].y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = ctx.createPattern(tex, 'repeat')!;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(108, 92, 74, 0.22)';
+  ctx.lineWidth = 0.85;
+  ctx.stroke();
+  ctx.restore();
+}
+
 // Reusable offscreen buffer for pixel-accurate furniture silhouette shadows & modern_luxe filtering
 let furnOffCanvas: HTMLCanvasElement | null = null;
 function getFurnOffCanvas(w: number, h: number): HTMLCanvasElement {
@@ -663,20 +698,10 @@ export function render2DScene(p: Render2DParams) {
       ctx.fillRect(rz.x, rz.y, rz.w, rz.h);
     });
 
-    // User-drawn custom floor material patches (e.g. entry hex-tile zone, marble island zone)
-    customPatches.forEach((patch) => {
-      const tex = getSurfaceTextureCanvas(patch.material, style, tileGridSize);
-      ctx.save();
-      ctx.fillStyle = ctx.createPattern(tex, 'repeat')!;
-      ctx.fillRect(patch.x, patch.y, patch.w, patch.h);
-      ctx.strokeStyle =
-        patch.id === selectedId
-          ? '#1E82A0'
-          : 'rgba(108, 92, 74, 0.35)';
-      ctx.lineWidth = patch.id === selectedId ? 2 : 1;
-      ctx.strokeRect(patch.x, patch.y, patch.w, patch.h);
-      ctx.restore();
-    });
+    // User-drawn / magic-wand floor material patches (ALWAYS bottom Z-layer, under all other items!)
+    customPatches.forEach((patch) =>
+      drawFloorPatchPolygon(ctx, patch, style, tileGridSize)
+    );
 
     if (draftPatch) {
       ctx.save();
@@ -734,14 +759,10 @@ export function render2DScene(p: Render2DParams) {
         ctx.drawImage(off, customInk.offsetX, customInk.offsetY, iwCm, ihCm);
       });
 
-      // User-drawn custom floor material patches also work on CUSTOM plans!
-      customPatches.forEach((patch) => {
-        const tex = getSurfaceTextureCanvas(patch.material, style, tileGridSize);
-        ctx.save();
-        ctx.fillStyle = ctx.createPattern(tex, 'repeat')!;
-        ctx.fillRect(patch.x, patch.y, patch.w, patch.h);
-        ctx.restore();
-      });
+      // User-drawn / magic-wand polygon floor patches (ALWAYS strictly below ink, walls, rugs & furniture!)
+      customPatches.forEach((patch) =>
+        drawFloorPatchPolygon(ctx, patch, style, tileGridSize)
+      );
 
       // 2. Transparent Extracted Ink Line Layer above floor materials!
       const inkImg = inkImageCache.get(customInk.transparentInkDataUrl);
@@ -756,18 +777,10 @@ export function render2DScene(p: Render2DParams) {
         ctx.restore();
       }
     } else if (vectorUnderlay || unit.walls.length > 0 || customPatches.length > 0) {
-      // CAD (.dxf) / Vector PDF / Manual Wall Workspace: pure white canvas + user floor patches + crisp vector underlay!
-      customPatches.forEach((patch) => {
-        const tex = getSurfaceTextureCanvas(patch.material, style, tileGridSize);
-        ctx.save();
-        ctx.fillStyle = ctx.createPattern(tex, 'repeat')!;
-        ctx.fillRect(patch.x, patch.y, patch.w, patch.h);
-        ctx.strokeStyle =
-          patch.id === selectedId ? '#1E82A0' : 'rgba(108, 92, 74, 0.35)';
-        ctx.lineWidth = patch.id === selectedId ? 2 : 1;
-        ctx.strokeRect(patch.x, patch.y, patch.w, patch.h);
-        ctx.restore();
-      });
+      // CAD (.dxf) / Vector PDF / Manual Wall Workspace: pure white canvas + bottom-layer floor patches + crisp vector underlay!
+      customPatches.forEach((patch) =>
+        drawFloorPatchPolygon(ctx, patch, style, tileGridSize)
+      );
 
       if (vectorUnderlay && vectorUnderlay.visible && vectorUnderlay.opacity > 0.01) {
         const hidden = new Set(vectorUnderlay.hiddenLayers);
@@ -1145,6 +1158,63 @@ export function render2DScene(p: Render2DParams) {
       ctx.fill();
     });
     ctx.restore();
+  }
+
+  // Selected Unlocked Floor Patch Editing Overlay (Polygon boundary + Draggable Vertex Nodes + '+' Edge Midpoint Adders!)
+  if (selectedId) {
+    const selPatch = customPatches.find(
+      (cp) => cp.id === selectedId && !cp.locked
+    );
+    if (selPatch) {
+      const pts = getPatchPoints(selPatch);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.closePath();
+      ctx.strokeStyle = '#1E82A0';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // '+' Midpoint handles along every edge to insert new polygon nodes!
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        if (Math.hypot(b.x - a.x, b.y - a.y) < 28) continue;
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        ctx.fillStyle = '#10A37F';
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(mx, my, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Tiny '+' icon inside midpoint circle
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(mx - 2.6, my);
+        ctx.lineTo(mx + 2.6, my);
+        ctx.moveTo(mx, my - 2.6);
+        ctx.lineTo(mx, my + 2.6);
+        ctx.stroke();
+      }
+
+      // Draggable Vertex Nodes
+      pts.forEach((pt) => {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = '#1E82A0';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
   }
 
   // Live CAD Measure Preview (rubber-band from point 1 to osnapped/hovered point!)

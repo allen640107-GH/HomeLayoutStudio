@@ -32,7 +32,11 @@ export interface CustomFloorPatch {
   y: number;
   w: number;
   h: number;
+  /** 可自由編輯的多邊形頂點（支援拖曳節點與線段上新增節點）；若無則自動以 x,y,w,h 四角點取代 */
+  points?: Point[];
   material: SurfaceMaterial;
+  /** 鎖定後滑鼠點擊穿透，避免編輯家具時誤點地坪 */
+  locked?: boolean;
 }
 
 export type ToolMode =
@@ -318,6 +322,7 @@ export interface HistoryState {
   doors: ArchDoor[];
   walls?: ArchWall[];
   windows?: ArchWindow[];
+  customPatches?: CustomFloorPatch[];
 }
 
 /** 專屬軟體專案檔格式 (.atplan) */

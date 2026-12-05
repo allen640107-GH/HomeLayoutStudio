@@ -10,6 +10,7 @@ import {
   FolderOpen,
   HelpCircle,
   Layers,
+  Lock,
   Maximize2,
   MousePointer2,
   Paintbrush,
@@ -27,6 +28,7 @@ import {
   Trash2,
   Type,
   Undo2,
+  Unlock,
   Upload,
   Wrench,
   X,
@@ -60,6 +62,7 @@ import {
 import { UNIT_PRESETS } from './data/units';
 import { buildBomList, computeClearanceWarnings } from './engine/clearance';
 import {
+  getPatchPoints,
   getViewportTransform,
   render2DScene,
   renderIsoScene,
@@ -82,7 +85,7 @@ import {
 } from './engine/cadVectorEngine';
 import {
   extractTransparentInk,
-  generateMagicZoneMask,
+  generateMagicZonePolygon,
   loadImage,
 } from './engine/inkProcessor';
 import type {
@@ -124,6 +127,40 @@ function pointToSegmentDist(p: Point, a: Point, b: Point) {
   let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq;
   t = Math.max(0, Math.min(1, t));
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+function pointInPolygon(pt: Point, poly: Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    const intersect =
+      yi > pt.y !== yj > pt.y &&
+      pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi || 0.0001) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function computePatchBounds(pts: Point[]): { x: number; y: number; w: number; h: number } {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return {
+    x: Math.round(minX),
+    y: Math.round(minY),
+    w: Math.max(10, Math.round(maxX - minX)),
+    h: Math.max(10, Math.round(maxY - minY)),
+  };
 }
 
 function buildInitialDims(u: UnitPreset): DimensionLineItem[] {
@@ -310,8 +347,11 @@ export default function App() {
       | 'door'
       | 'window'
       | 'window_start'
-      | 'window_end';
+      | 'window_end'
+      | 'patch_vertex'
+      | 'patch_move';
     itemId?: string;
+    vertexIdx?: number;
     startScreenX: number;
     startScreenY: number;
     origPanX: number;
@@ -322,6 +362,7 @@ export default function App() {
     origH?: number;
     origDoor?: ArchDoor;
     origWin?: ArchWindow;
+    origPts?: Point[];
     moved: boolean;
   } | null>(null);
 
@@ -383,9 +424,13 @@ export default function App() {
         doors: doors.map((d) => ({ ...d })),
         walls: unit.walls.map((w) => ({ ...w })),
         windows: unit.windows.map((w) => ({ ...w })),
+        customPatches: customPatches.map((cp) => ({
+          ...cp,
+          points: cp.points ? cp.points.map((p) => ({ ...p })) : undefined,
+        })),
       },
     ]);
-  }, [furniture, curvedCabinets, textAnnotations, dimLines, doors, unit.walls, unit.windows]);
+  }, [furniture, curvedCabinets, textAnnotations, dimLines, doors, unit.walls, unit.windows, customPatches]);
 
   const handleUndo = useCallback(() => {
     setHistory((prev) => {
@@ -396,6 +441,9 @@ export default function App() {
       setTextAnnotations(last.textAnnotations || []);
       setDimLines(last.dimLines || []);
       setDoors(last.doors || []);
+      if (last.customPatches) {
+        setCustomPatches(last.customPatches);
+      }
       if (last.walls || last.windows) {
         updateCurrentUnit((u) => ({
           ...u,
@@ -1195,6 +1243,13 @@ export default function App() {
         setCurvedCabinets((prev) => prev.filter((c) => c.id !== selectedId));
         setTextAnnotations((prev) => prev.filter((t) => t.id !== selectedId));
         setDimLines((prev) => prev.filter((d) => d.id !== selectedId));
+        setDoors((prev) => prev.filter((d, i) => (d.id || `door-${i}`) !== selectedId));
+        setCustomPatches((prev) => prev.filter((p) => p.id !== selectedId));
+        updateCurrentUnit((u) => ({
+          ...u,
+          walls: u.walls.filter((w) => w.id !== selectedId),
+          windows: u.windows.filter((w) => w.id !== selectedId),
+        }));
         setSelectedId(null);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -1232,7 +1287,15 @@ export default function App() {
   const hitTestWorld = (
     pt: Point
   ): {
-    kind: 'text' | 'dim' | 'door' | 'furniture' | 'curved' | 'wall' | 'window';
+    kind:
+      | 'text'
+      | 'dim'
+      | 'door'
+      | 'furniture'
+      | 'curved'
+      | 'wall'
+      | 'window'
+      | 'patch';
     id: string;
   } | null => {
     // 1. Text annotations
@@ -1336,6 +1399,15 @@ export default function App() {
       if (!w.id) continue;
       if (pt.x >= w.x - 3 && pt.x <= w.x + w.w + 3 && pt.y >= w.y - 3 && pt.y <= w.y + w.h + 3) {
         return { kind: 'wall' as const, id: w.id };
+      }
+    }
+
+    // 7. Unlocked Floor Patches (ALWAYS lowest Z-layer hit priority; locked patches are completely click-through!)
+    for (let i = customPatches.length - 1; i >= 0; i--) {
+      const p = customPatches[i];
+      if (p.locked) continue;
+      if (pointInPolygon(pt, getPatchPoints(p))) {
+        return { kind: 'patch' as const, id: p.id };
       }
     }
     return null;
@@ -2020,41 +2092,62 @@ export default function App() {
       return;
     }
 
-    // 5. Magic Wand Floor / Tile Zone Fill
+    // 5. Magic Wand Floor / Tile Zone Fill -> Editable Polygon Floor Patch (always bottom Z-layer!)
     if (
       (toolMode === 'magic_floor' || toolMode === 'magic_tile') &&
       (unitId === 'CUSTOM' || unit.projectId === 'proj-custom')
     ) {
-      if (!customInk) {
-        showToast('請先點「上傳墨線圖去背」匯入平面圖');
-        return;
+      const mat: SurfaceMaterial =
+        toolMode === 'magic_floor' ? floorMat : tileMat;
+      const label = toolMode === 'magic_floor' ? '魔術木地板區' : '魔術磁磚區';
+      let polyData: {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+        points: Point[];
+      } | null = null;
+
+      if (customInk) {
+        const clickPx = (rawPt.x - customInk.offsetX) * customInk.pxPerCm;
+        const clickPy = (rawPt.y - customInk.offsetY) * customInk.pxPerCm;
+        polyData = await generateMagicZonePolygon(
+          customInk.transparentInkDataUrl,
+          clickPx,
+          clickPy,
+          customInk.offsetX,
+          customInk.offsetY,
+          customInk.pxPerCm
+        );
       }
-      const clickPx = (rawPt.x - customInk.offsetX) * customInk.pxPerCm;
-      const clickPy = (rawPt.y - customInk.offsetY) * customInk.pxPerCm;
-      const maskUrl = await generateMagicZoneMask(
-        customInk.transparentInkDataUrl,
-        clickPx,
-        clickPy
+
+      pushHistory();
+      const fallbackPts: Point[] = [
+        { x: Math.round(rawPt.x - 130), y: Math.round(rawPt.y - 110) },
+        { x: Math.round(rawPt.x + 130), y: Math.round(rawPt.y - 110) },
+        { x: Math.round(rawPt.x + 130), y: Math.round(rawPt.y + 110) },
+        { x: Math.round(rawPt.x - 130), y: Math.round(rawPt.y + 110) },
+      ];
+      const finalPts = polyData?.points || fallbackPts;
+      const bounds = polyData
+        ? { x: polyData.x, y: polyData.y, w: polyData.w, h: polyData.h }
+        : computePatchBounds(finalPts);
+      const newPatch: CustomFloorPatch = {
+        id: uid('patch'),
+        label,
+        ...bounds,
+        points: finalPts,
+        material: mat,
+        locked: false,
+      };
+      setCustomPatches((prev) => [...prev, newPatch]);
+      setSelectedId(newPatch.id);
+      setToolMode('select');
+      showToast(
+        polyData
+          ? `已建立 ${finalPts.length} 節點可調地坪！可拖曳白點調整、點綠＋新增節點，完成後點「鎖定地坪」`
+          : '邊界未封閉，已建立 4 節點可調地坪！拖曳白點或點綠＋新增節點即可貼合房間'
       );
-      if (!maskUrl) {
-        showToast('無法辨識封閉房間邊界（請點在封閉牆線內空白處）');
-        return;
-      }
-      const maskImg = await loadImage(maskUrl);
-      inkImgCacheRef.current.set(maskUrl, maskImg);
-      const surface = toolMode === 'magic_floor' ? 'wood' : 'tile';
-      setCustomInk((prev) =>
-        prev
-          ? {
-              ...prev,
-              zoneMasks: [
-                ...prev.zoneMasks,
-                { id: uid('zone'), surface, maskDataUrl: maskUrl },
-              ],
-            }
-          : prev
-      );
-      showToast(surface === 'wood' ? '已建立木地板分層' : '已建立廚衛磁磚分層');
       return;
     }
 
@@ -2270,6 +2363,69 @@ export default function App() {
           return;
         }
       }
+
+      // 8d. Check Selected Unlocked Floor Patch Vertex Nodes & '+' Edge Midpoints (insert node!)
+      const selPatch = customPatches.find(
+        (cp) => cp.id === selectedId && !cp.locked
+      );
+      if (selPatch) {
+        const pts = getPatchPoints(selPatch);
+        for (let i = 0; i < pts.length; i++) {
+          if (Math.hypot(rawPt.x - pts[i].x, rawPt.y - pts[i].y) <= 15) {
+            dragRef.current = {
+              kind: 'patch_vertex',
+              itemId: selPatch.id,
+              vertexIdx: i,
+              startScreenX: e.clientX,
+              startScreenY: e.clientY,
+              origPanX: pan.x,
+              origPanY: pan.y,
+              origItemX: pts[i].x,
+              origItemY: pts[i].y,
+              origPts: pts.map((p) => ({ ...p })),
+              moved: false,
+            };
+            return;
+          }
+        }
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i];
+          const b = pts[(i + 1) % pts.length];
+          if (Math.hypot(b.x - a.x, b.y - a.y) < 28) continue;
+          const mx = Math.round((a.x + b.x) / 2);
+          const my = Math.round((a.y + b.y) / 2);
+          if (Math.hypot(rawPt.x - mx, rawPt.y - my) <= 14) {
+            pushHistory();
+            const nextPts = [
+              ...pts.slice(0, i + 1),
+              { x: mx, y: my },
+              ...pts.slice(i + 1),
+            ];
+            setCustomPatches((prev) =>
+              prev.map((cp) =>
+                cp.id === selPatch.id
+                  ? { ...cp, ...computePatchBounds(nextPts), points: nextPts }
+                  : cp
+              )
+            );
+            dragRef.current = {
+              kind: 'patch_vertex',
+              itemId: selPatch.id,
+              vertexIdx: i + 1,
+              startScreenX: e.clientX,
+              startScreenY: e.clientY,
+              origPanX: pan.x,
+              origPanY: pan.y,
+              origItemX: mx,
+              origItemY: my,
+              origPts: nextPts.map((p) => ({ ...p })),
+              moved: true,
+            };
+            showToast('已於線段中點新增節點！拖曳即可貼合牆角');
+            return;
+          }
+        }
+      }
     }
 
     // 9. Select & Move
@@ -2372,6 +2528,27 @@ export default function App() {
         };
       }
       return;
+    }
+
+    if (hit && hit.kind === 'patch') {
+      const targetPatch = customPatches.find((p) => p.id === hit.id && !p.locked);
+      if (targetPatch) {
+        const pts = getPatchPoints(targetPatch);
+        setSelectedId(targetPatch.id);
+        dragRef.current = {
+          kind: 'patch_move',
+          itemId: targetPatch.id,
+          startScreenX: e.clientX,
+          startScreenY: e.clientY,
+          origPanX: pan.x,
+          origPanY: pan.y,
+          origItemX: targetPatch.x,
+          origItemY: targetPatch.y,
+          origPts: pts.map((p) => ({ ...p })),
+          moved: false,
+        };
+        return;
+      }
     }
 
     // Touch double-tap on empty canvas smoothly resets view
@@ -2641,6 +2818,47 @@ export default function App() {
       return;
     }
 
+    if (dr.kind === 'patch_vertex' && dr.itemId && dr.origPts && dr.vertexIdx !== undefined) {
+      if (!dr.moved && Math.hypot(dxScreen, dyScreen) > 2) {
+        dr.moved = true;
+        pushHistory();
+      }
+      const rawPt = screenToWorld(e.clientX, e.clientY);
+      const snapped = findOsnapPoint(rawPt, false);
+      setOsnapPoint(snapped);
+      const targetPt = snapped || rawPt;
+      const idx = dr.vertexIdx;
+      const nextPts = dr.origPts.map((p, i) =>
+        i === idx ? { x: Math.round(targetPt.x), y: Math.round(targetPt.y) } : p
+      );
+      setCustomPatches((prev) =>
+        prev.map((cp) =>
+          cp.id === dr.itemId
+            ? { ...cp, ...computePatchBounds(nextPts), points: nextPts }
+            : cp
+        )
+      );
+      return;
+    }
+
+    if (dr.kind === 'patch_move' && dr.itemId && dr.origPts) {
+      if (!dr.moved && Math.hypot(dxScreen, dyScreen) > 3) {
+        dr.moved = true;
+        pushHistory();
+      }
+      const dxW = Math.round(dxScreen / scale);
+      const dyW = Math.round(dyScreen / scale);
+      const nextPts = dr.origPts.map((p) => ({ x: p.x + dxW, y: p.y + dyW }));
+      setCustomPatches((prev) =>
+        prev.map((cp) =>
+          cp.id === dr.itemId
+            ? { ...cp, ...computePatchBounds(nextPts), points: nextPts }
+            : cp
+        )
+      );
+      return;
+    }
+
     if (dr.kind === 'text' && dr.itemId) {
       if (!dr.moved && Math.hypot(dxScreen, dyScreen) > 3) {
         dr.moved = true;
@@ -2709,7 +2927,8 @@ export default function App() {
     setSnapGuides([]);
     if (
       dragRef.current?.kind === 'dim_end1' ||
-      dragRef.current?.kind === 'dim_end2'
+      dragRef.current?.kind === 'dim_end2' ||
+      dragRef.current?.kind === 'patch_vertex'
     ) {
       setOsnapPoint(null);
     }
@@ -2778,17 +2997,31 @@ export default function App() {
         // ignore
       }
       if (dp && dp.w >= 20 && dp.h >= 20) {
+        pushHistory();
+        const rx = Math.round(dp.x);
+        const ry = Math.round(dp.y);
+        const rw = Math.round(dp.w);
+        const rh = Math.round(dp.h);
         const newPatch: CustomFloorPatch = {
           id: uid('patch'),
           label: '自訂地板區塊',
-          x: Math.round(dp.x),
-          y: Math.round(dp.y),
-          w: Math.round(dp.w),
-          h: Math.round(dp.h),
+          x: rx,
+          y: ry,
+          w: rw,
+          h: rh,
+          points: [
+            { x: rx, y: ry },
+            { x: rx + rw, y: ry },
+            { x: rx + rw, y: ry + rh },
+            { x: rx, y: ry + rh },
+          ],
           material: activeZoneMat,
+          locked: false,
         };
         setCustomPatches((prev) => [...prev, newPatch]);
-        showToast('已建立自訂地板材質區塊');
+        setSelectedId(newPatch.id);
+        setToolMode('select');
+        showToast('已建立可調節點地坪！可拖曳角點或點綠＋新增節點，調好後點「鎖定地坪」');
       } else {
         const hitRoom = [...unit.roomZones]
           .sort((a, b) => a.w * a.h - b.w * b.h)
@@ -2950,6 +3183,10 @@ export default function App() {
     () => unit.windows.find((w) => w.id && w.id === selectedId) || null,
     [unit.windows, selectedId]
   );
+  const selectedPatch = useMemo(
+    () => customPatches.find((p) => p.id === selectedId) || null,
+    [customPatches, selectedId]
+  );
 
   const updateSelectedFurniture = (patch: Partial<FurnitureItem>) => {
     if (!selectedFurniture) return;
@@ -3055,6 +3292,14 @@ export default function App() {
     });
   };
 
+  const updateSelectedPatch = (patch: Partial<CustomFloorPatch>) => {
+    if (!selectedPatch) return;
+    setIsDirty(true);
+    setCustomPatches((prev) =>
+      prev.map((cp) => (cp.id === selectedPatch.id ? { ...cp, ...patch } : cp))
+    );
+  };
+
   const deleteSelected = () => {
     if (!selectedId) return;
     pushHistory();
@@ -3063,6 +3308,7 @@ export default function App() {
     setTextAnnotations((prev) => prev.filter((t) => t.id !== selectedId));
     setDimLines((prev) => prev.filter((d) => d.id !== selectedId));
     setDoors((prev) => prev.filter((d, i) => (d.id || `door-${i}`) !== selectedId));
+    setCustomPatches((prev) => prev.filter((p) => p.id !== selectedId));
     updateCurrentUnit((u) => ({
       ...u,
       walls: u.walls.filter((w) => w.id !== selectedId),
@@ -3322,12 +3568,99 @@ export default function App() {
           </div>
           {customPatches.length > 0 && (
             <button
-              onClick={() => setCustomPatches([])}
+              onClick={() => {
+                pushHistory();
+                setCustomPatches([]);
+                setSelectedId(null);
+              }}
               className="w-full py-1 rounded-lg bg-white border border-[#D8CEBE] text-[10px] font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
             >
-              清除自訂區塊 ({customPatches.length})
+              清除全部地坪圖塊 ({customPatches.length})
             </button>
           )}
+        </div>
+      )}
+
+      {customPatches.length > 0 && (
+        <div className="p-2 rounded-xl bg-[#F3EDE3] border border-[#DED2C0] space-y-1.5 text-[10px]">
+          <div className="flex items-center justify-between font-bold text-[#5B452C]">
+            <span>已建地坪圖塊 ({customPatches.length})</span>
+            <button
+              onClick={() => {
+                const allLocked = customPatches.every((p) => p.locked);
+                setCustomPatches((prev) =>
+                  prev.map((p) => ({ ...p, locked: !allLocked }))
+                );
+                if (!allLocked && selectedPatch) setSelectedId(null);
+              }}
+              className="px-1.5 py-0.5 rounded-md bg-white border border-[#D4C7B4] text-[9px] font-bold cursor-pointer"
+            >
+              {customPatches.every((p) => p.locked) ? '全部解鎖' : '全部鎖定'}
+            </button>
+          </div>
+          <div className="space-y-1 max-h-28 overflow-y-auto studio-scroll">
+            {customPatches.map((cp, idx) => (
+              <div
+                key={cp.id}
+                className={`flex items-center justify-between gap-1 px-1.5 py-1 rounded-lg border ${
+                  selectedId === cp.id
+                    ? 'bg-[#EFE5D7] border-[#BFA88B]'
+                    : 'bg-white border-[#E5DDD0]'
+                }`}
+              >
+                <button
+                  onClick={() => {
+                    if (cp.locked) {
+                      setCustomPatches((prev) =>
+                        prev.map((p) =>
+                          p.id === cp.id ? { ...p, locked: false } : p
+                        )
+                      );
+                    }
+                    setSelectedId(cp.id);
+                    setToolMode('select');
+                  }}
+                  className="flex-1 text-left font-semibold text-[#2A241F] truncate cursor-pointer"
+                  title="點選編輯節點範圍（若已鎖定將自動解鎖）"
+                >
+                  {cp.label} {idx + 1}
+                </button>
+                <button
+                  onClick={() => {
+                    setCustomPatches((prev) =>
+                      prev.map((p) =>
+                        p.id === cp.id ? { ...p, locked: !p.locked } : p
+                      )
+                    );
+                    if (!cp.locked && selectedId === cp.id) setSelectedId(null);
+                  }}
+                  className={`p-1 rounded-md cursor-pointer ${
+                    cp.locked
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'hover:bg-[#EFEAE0] text-[#5B5045]'
+                  }`}
+                  title={cp.locked ? '已鎖定（點擊解鎖）' : '點擊鎖定防誤觸'}
+                >
+                  {cp.locked ? (
+                    <Lock className="w-3 h-3" />
+                  ) : (
+                    <Unlock className="w-3 h-3" />
+                  )}
+                </button>
+                <button
+                  onClick={() => {
+                    pushHistory();
+                    setCustomPatches((prev) => prev.filter((p) => p.id !== cp.id));
+                    if (selectedId === cp.id) setSelectedId(null);
+                  }}
+                  className="p-1 rounded-md hover:bg-red-50 text-[#7A6D5F] hover:text-red-600 cursor-pointer"
+                  title="刪除此地坪圖塊"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -4835,6 +5168,81 @@ export default function App() {
               </button>
             </div>
           )}
+
+          {/* BOTTOM-CENTER FLOATING PROPERTY PANEL: SELECTED FLOOR PATCH (Polygon Nodes + Lock + Delete!) */}
+          {selectedPatch && viewMode !== 'iso' && (() => {
+            const pts = getPatchPoints(selectedPatch);
+            return (
+              <div className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-white/96 backdrop-blur-md border border-[#D8CEBE] rounded-2xl shadow-xl px-3.5 py-2 flex flex-wrap items-center justify-center gap-2 text-xs max-w-[95%] z-20">
+                <span className="font-bold text-[#7A5329]">
+                  地坪範圍 ({pts.length} 節點)
+                </span>
+                <span className="text-[10px] text-[#7D6E5E] hidden sm:inline">
+                  (拖曳白點調範圍・點綠＋加節點)
+                </span>
+                <select
+                  value={selectedPatch.material}
+                  onChange={(e) =>
+                    updateSelectedPatch({
+                      material: e.target.value as SurfaceMaterial,
+                    })
+                  }
+                  className="px-2 py-1 rounded-lg border border-[#D8CEBE] bg-[#FAF8F4] text-xs font-semibold text-[#2A241F] outline-none cursor-pointer"
+                >
+                  <optgroup label="木地板 / 磨石子 / 石材">
+                    {FLOOR_MATERIALS.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="廚衛磁磚">
+                    {TILE_MATERIALS.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+                {pts.length > 3 && (
+                  <button
+                    onClick={() => {
+                      pushHistory();
+                      const nextPts = pts.slice(0, -1);
+                      updateSelectedPatch({
+                        ...computePatchBounds(nextPts),
+                        points: nextPts,
+                      });
+                    }}
+                    className="px-2 py-1 rounded-lg bg-[#F3EDE3] hover:bg-[#E7DAC6] text-[11px] font-semibold text-[#5B452C] cursor-pointer"
+                    title="移除最後一個多邊形節點"
+                  >
+                    − 刪末節點
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    updateSelectedPatch({ locked: true });
+                    setSelectedId(null);
+                    showToast('已鎖定此地坪圖塊！編輯家具不再誤點（可於左側「已建地坪圖塊」隨時解鎖）');
+                  }}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2A241F] text-white text-[11px] font-bold hover:opacity-90 cursor-pointer"
+                  title="鎖定後點擊穿透，避免移動家具時誤點地坪"
+                >
+                  <Lock className="w-3.5 h-3.5 text-amber-300" />
+                  鎖定地坪
+                </button>
+                <button
+                  onClick={deleteSelected}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 font-bold cursor-pointer"
+                  title="刪除此地坪圖塊"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  刪除
+                </button>
+              </div>
+            );
+          })()}
 
           {/* BOTTOM-CENTER FLOATING PROPERTY PANEL: SELECTED CUSTOM WALL (Move / Resize / Nudge!) / WINDOW */}
           {selectedWall && viewMode !== 'iso' && (() => {
